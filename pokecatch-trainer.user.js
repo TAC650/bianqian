@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.35
+// @version      1.0.36
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -27,7 +27,7 @@
     游戏再怎么落盘都覆盖不掉;随即刷新,游戏读到的就是改后的存档。金币按增量叠加(不吃掉期间的战斗收益)。
   - v1.0.9(读游戏源码包 app.e2eb68ec8c.js 定案):捕获判定在函数 pt 内,是其中唯一的直接随机调用(4次摇晃,每次<概率^0.25)——钩子改为只对调用栈顶为 pt 的随机数返回0,伤害/遇敌不受影响;另守卫常驻金果增益 buffs.capture={key:golden-razz-berry}(×1.5)。无限生命旧实现要求 maxHp 字段而真存档没有、从未触发,改为落盘把所有宝可梦 hp 钉 99999。体力开关删除。
   - v1.0.10:用 acorn 语法树解析 bundle 定案遇敌生成函数为 As(8444字),其内部恰有6处直接随机调用(道具表权重/梦幻几率/闪光/幻影面具/夜晚入睡/道馆类别),物种与等级走辅助函数不在其中——闪率开关改为只对调用栈顶为 As 的随机数返回0,野怪必闪且遇敌分布不变(用户实测 v1.0.9 的 pt 捕获拦截有效)。v1.0.11:用户实测 As 全归零会连带把 MEW_CHANCE(源码定值 3e-4)判定也放行、每只遇敌变时拉比——改为返回 0.0005,卡在 0.0003 与闪率(图鉴全齐×2+星星果×2=1/512≈0.00195;仅图鉴 1/1024≈0.00098)之间,只放行闪光。v1.0.12:用户要求闪率不要 100%(只只闪会全屏通报)——改回可调百分比:钩子对 As 调用先按设定概率掷一次门,命中才返回 0.0005,实际出闪率≈设定值(默认 10%)。
-  - v1.0.13:用户实测 v1.0.9 的 hp 钉 99999 仍没用——读源码上限公式定案:curHp=min(存档hp, 现算上限 ot),ot=种族HP×等级系数×Da()×(hpMult||1),单钉 hp 必然被钳回正常上限;改为同时钉 hpMult=999(宝可梦自带字段,游戏战斗系统自己也给单位设这个值)并 hp=999999,血池约×999;落盘值须刷新页面才载入内存生效。v1.0.14:用户指出 Lv.100 与无限生命把对手也开了——属实:旧版按形状全存档递归匹配,adv.battle.enemies 对手快照也被钉了 hpMult/hp、点 Lv.100 也会扫到对手;改为只认主存档 mons+寄养 pension 名单,并按指纹(hpMult=999 且 hp=999999)清理已误钉的敌方快照。v1.0.15:开关状态持久化到 localStorage(__pctToggles),刷新自动恢复——此前用户为无限生命刷新页面后闪率/捕获被清零、误以为失效(15:12 验证时闪率开关确为 OFF;恢复后实测野外 8 遇敌 8 异色,机制无恙)。另实测:异色捕获本地无全屏弹窗,曝光面是云端世界墙(WALL,45秒轮询,走 Supabase 云连接;本地/掉线时墙为空、自己的事件也发不出去)。v1.0.16:用户报 Lv.100 按钮没用——根因同最早的金币 bug:actLevelUp 只写一次存档文件,游戏运行中内存是旧等级,下一次自动存档(数秒内)就把文件盖回;13:13 那次生效是恰好中间刷新过。改锁定式:guard.level 开后 patchLevelOnData 在每次落盘把主存档 mons+寄养的 level 钉 100(与 HP 同口径、只限自己),按钮文案随状态切换,状态进 __pctToggles 持久化。v1.0.17(用户拍板):不要一创建就自动升 100,升级由用户自己决定——撤销 Lv.100 锁定,改回手动一键升:guardedApply 的 byKey 值补丁只钉住点击时那批等级路径,新抓的宝可梦是新路径、不受影响;同时守卫改为脚本初始化即安装(赶在游戏捕获原始 setItem 引用之前),堵住此前疑似绕过导致钉不住的竞态。实测定位(15:51-15:56):当前丰缘队伍确实住在主存档 mons 数组尾部(mons.158-168,精简 6 字段格式),游戏每到新地区从头开队、旧地区宝可梦保留在同一数组前面;SAVE_KEY 仍为 gachamon-save-v1(bundle CONFIG 实证),pokecatch-save 系列与 -mine/-top 后缀键为云同步影子键。v1.0.18:16:09 受控实验定案——点旧按钮后守卫写回链太慢(全量扫描+diff 数秒),期间游戏自动存档与云上传把旧等级盖回,且 bundle 实证云同步按 badges/updatedAt 比较存档新旧、旧 updatedAt 的本地修改会被云端旧档压掉;另点击后游戏出现约 3 分钟「游戏加载失败」(网络字样、自行恢复,属网络抖动非存档损坏)。用户提醒第一次成功(13:13)时敌方没被升:核对属实且现行代码同样只碰自己 mons+寄养名单、不碰 adv.battle.enemies(且敌方快照每场战斗重新生成)。改快速通道:点按钮只读主存档新鲜原文→改等级(仅自己名单)→updatedAt 拨快 120 秒→守卫值补丁兜底→150ms 内写回并刷新,复刻第一次成功的「改完即全新加载」条件。v1.0.19:全套回归(2026-11-27 16:31-16:52)查出总根源——patchBuffsOnData 自 v1.0.9 起被调用却从未定义,守卫钩子每次落盘在 stringify 前抛错被 try/catch 吞掉,byKey 增量、HP 钉定、增益钉定全被静默丢弃;只有走 writeBack 直写的功能(金币、Lv.100 快速通道、图鉴)活着,这就是「改好一个坏一个」。本版补回 buff 钉定(金果 golden-razz-berry capture×1.5、星星果 starf-berry shiny×2,until 滚动 8h、剩余<1h 才续),钩子改逐补丁隔离 try/catch。回归实测:闪率 50% 野外 10 遇 7 闪、捕获 10/10;无限生命因钩子 bug 未生效(742/742),本版修;图鉴只剩 173/649(中午曾全解锁,疑被云端旧档覆盖),待重新解锁;道具 +999 点后无可见效果(精灵球不进背包列表),未证实。新增生蛋闪率:源码定案蛋异色由 hatch 时 ao(egg) 决定(蛋有 shiny 字段直接用,否则 an("egg",k) 固定种子 roll 比 eggRate),故守卫在闪率开启时给每颗未定性蛋按面板百分比 roll 一次,中写 shiny=true、未中留 __pct 标记防重 roll。v1.0.20:用户报「闪光又没用了」——18:06-18:13 实测闪率机制无恙(100% 野外 6/6 全闪、共 10 只,钩子计数 104 万+),真问题是闪率行的开关被排版挤坏:该行 label 不在 flex 直属层、label 默认 inline 使 width:38px 失效,开关缩成一条缝,鼠标点不中且看着像关着(用户把百分比填了 100 但开关根本没打开)。修:.sw 加 display:inline-block+vertical-align:middle,三开关同尺寸;页脚/设置页/启动日志的版本号统一走 VERSION 常量(v1.0.19 时页脚漏改、与日志不一致,一并根治)。v1.0.21(2026-11-28 游戏更新适配):新 bundle app.d950db2210.js——SAVE_KEY 不变、MEW_CHANCE 仍 3e-4、果子 id 与 hpMult 公式不变;但①捕获扔球函数 pt 改名 wt(摇晃判定仍是 Math.random<prob^0.25 四连,钩子改认 wt 并兼容 pt);②野外异色改制:不再走 Math.random,改由 d.fixedRoll("wild", nextWild()) < shinyRate×buffMult 固定种子决定(与蛋/化石同制),旧 As 定点调制失效——改在主世界包住 window.Game.fixedRoll:seed==="wild" 时按面板百分比直接返回 0 判闪,其余种子(egg/fossil/geode)原样透传;面板状态行新增「野外闪率种子钩子:已接上/未接上」(data-pct-fr)。蛋异色 ao() 逻辑未变(先读 egg.shiny),存档侧盖章继续有效。v1.0.21 实测无效(2026-11-28 00:35-00:45):面板/钩子/开关都正常、状态行「种子钩子:未接上」、野外 6 遇 0 闪——深挖 bundle 定案:模块命名空间是包内闭包对象(变量 mr),从未挂到 window,window.Game 根本不存在;且 __seal 后 Yi() 把模块函数属性逐个改成不可配置的锁定 getter,setter 只 warn 不赋值——运行期包 fixedRoll 双重无路。v1.0.22 改加载前拦截:注入钩子守住 Node.prototype.appendChild/insertBefore,boot.js 插入 app.*.js 脚本时先扣下,fetch 其源码(CDN 带 Access-Control-Allow-Origin:*、页面无 CSP),把全包唯一的 X.fixedRoll("wild",Y) 调用改写为 ((window.__pctGate&&window.__pctGate())?0:X.fixedRoll("wild",Y)),再以 blob URL 放行;__pctGate 由面板 postMessage 的百分比驱动(用钩子保存的原始 Math.random 掷点,关/0% 时恒 false、原判定原样保留)。化石/晶洞的 fixedRoll 调用不碰。状态行改报「野外闪率补丁:已打上/未打上/准备中」(data-pct-patch,改写命中数恰为 1 才算打上,拉取失败则放行原脚本并报未打上)。本地已验:改写在真 bundle 上命中 1 处、改后整包语法解析通过;实机待用户装后验。v1.0.23(2026-11-28 09:06 用户报百分百捕获没用了):游戏又更新(bundle app.ed6f25e306.js)——捕获扔球函数三度改名 wt→mt(函数 mt,摇晃循环 for(;Ya<4&&Math.random()<Xa;)Ya++ 结构不变),且包尾模块把 Math.random 换成自家包装(ke() 供随机),栈上多一层、认帧名+固定深度的旧钩子双重失效。修法:捕获也改走加载前结构补丁——全包唯一的 for(;X<4&&Math.random()<Y;) 改写为 for(;X<4&&((window.__pctCap&&window.__pctCap())?0:Math.random())<Y;),__pctCap 直读面板捕获开关;状态行分列「捕获补丁」(data-pct-patchcap);栈钩子保留作兜底(扫描 2-5 层帧名 pt/wt/mt)。离线验:当前 bundle 上闪率、捕获两模式各命中 1 处。v1.0.23 神兽捕获已由用户自测通过(2026-11-28 13:54「已经能百分百捕捉神兽了」)。v1.0.24(2026-11-28,用户问孵蛋时间能减少么):源码定案——蛋 hatchAt=laidAt+HATCH_MIN*6e4(HATCH_MIN=240,即 4 小时),可孵判定 lo() 就是 now>=hatchAt,界面倒计时直读存档字段;存档加载时游戏只把 hatchAt 往下钳到 laidAt+240 分钟(改小不回弹),时钟防作弊只处理 laidAt 在未来的情况、只改 hatchAt 不触发。做法两件:①资源页「全部蛋立即孵化」按钮——Lv.100 同款快速通道把现有蛋 hatchAt 改到 now、写回刷新;②「新蛋孵化缩短」开关+分钟数(默认 5)——加载前补丁新增第三处改写:全包 2 处下蛋点 hatchAt:X+CFG.HATCH_MIN*6e4 改为 hatchAt:X+((window.__pctHatch&&window.__pctHatch())||CFG.HATCH_MIN*6e4),__pctHatch 由面板 postMessage 的 hatchMin 驱动(关时返回 null 走原值);状态行加「孵蛋补丁」(data-pct-patchhatch,命中恰 2 处算打上);开关状态进 __pctToggles 持久化。v1.0.24 立即孵化实测无效(2026-11-28 14:05 诊断):面板 v1.0.24、三补丁全「已打上」,培育屋 4 颗蛋全在孵化器(孵化器即 pension.eggs 本身,目标数组没错);点执行后刷新,4 颗蛋倒计时只按真实时间减少、未变可孵。定案:按钮只有一次性直写、没有守卫兜底——刷新载入时云端旧档可抢先(sn/Ln),且诊断期间存在第二个活着的游戏实例(用户在另一标签白银山抓了异色狃拉、与诊断标签共用 localStorage 每 3 秒落盘)会把修改盖回;bundle 里 hatchAt 赋值只有加载钳制与时钟异常平移两处,不存在按 laidAt 重算。v1.0.25 修:按钮点下后武装 guard.hatchNowUntil(10 分钟),守卫每次落盘把所有蛋 hatchAt 压到当前时刻(新增 patchHatchNowOnData 并纳入钩子门控),与 Lv.100 的防覆盖同理;诊断用的多余游戏窗口已由助手关闭。v1.0.25 立即孵化已由用户实测通过(2026-11-28 14:30「快速孵蛋可以了」;中间小插曲:助手每次交付文件同名,用户一度装到下载夹里的 v1.0.24 旧副本,改发带版本号文件名后解决——今后交付一律用带版本号的文件名)。v1.0.26(用户问「能增加孵蛋闪率么」):蛋闪率从野外闪率里独立出来——资源页新增「蛋闪率」开关+百分比(默认 50%),patchEggsOnData 改读 state.eggPct 且不再要求野外闪率开启,守卫门控纳入 eggShiny;__pct 标记语义改为「上次掷骰用的百分比」,把概率调高后,旧蛋(此前低概率没中的)会在落盘时按新概率补掷一次,已带 shiny 的蛋不碰;战斗页野外闪率说明里关于蛋的旧文案已同步改掉。蛋闪率的实机验证仍欠:开 100% 后盖章现有蛋→立即孵化→看是否出闪。v1.0.27(用户问「无限生命改的 hp 几万能交换么」后拍板加):战斗页新增「交换前清理血量」按钮——查证:trade_create 把 mon 对象原样发服务器挂单、客户端不清洗,hpMult/hp 会跟过去;对方游戏血量公式认 hpMult(服务器是否转发/清洗看不到),且挂单公开可见、游戏有 admin_ban/admin_take_mons,风险明确。清理逻辑 cleanHpOnData:只清带 hpMult 的宝可梦(玩家存档里出现 hpMult 即是被钉的),hpMult 与 hp 一并删(hp==null 游戏按满血读),handler 先关无限生命开关防守卫重钉,再快速通道写回刷新。v1.0.27 清理实测无效(2026-11-28 16:12 诊断):点清理刷新后设置页搜 hpMult 仍 88 处=999 一个未少(84 mons+1 pension+3 under.slots;另发现 under.slots[].mons 也有钉副本),急冻鸟卡片 797/797 前后未变(那只本身没被钉、对照无效,计数才是证据)。定案:同 v1.0.24 的病——一次性直写无守卫兜底,刷新载入的云端/内存旧档盖回;且诊断期间宝可梦 543→551 只、新抓的 mons.541-543 也带 999,证明另有活着的游戏实例(用户主玩标签,内存里无限生命开着)在每 3 秒落盘重钉全队。v1.0.28 修:武装 guard.cleanHpUntil(10 分钟)+patchCleanHpOnData 进钩子链(无限生命关着时每次落盘自动清),cleanHpOnData 补扫 under.slots,按钮文案加「只留一个标签、在你玩的标签里点」。v1.0.29(用户要求:无限生命改成打不掉血/无敌,不要血池×999):源码定案——全游戏主战斗引擎只有一个伤害落点 Xt(p,b):p.hp=Math.max(0,curHp(p)-b)(全包 Math.max(0,X.curHp(Y)-Z) 仅 1 处;普通攻击/多目标/反击/状态毒伤/混乱自伤全走它),敌方单位由工厂 ka() 统一带 foe=true、己方没有。改走加载前补丁第四处:.hp=Math.max(0,X.curHp(Y)-Z) 改为伤害项先过 ((__pctInv&&__pctInv()&&!Y.foe)?0:Z);状态行加「无敌补丁」(data-pct-patchinv,命中恰 1)。原「无限生命」开关(tgHp)改语义为无敌:状态走 postMessage 的 inv 字段,guard.hp 钉血永久停用(保持 false),旧 __pctToggles 的 hp:true 恢复时迁移为无敌;已钉的 88 处印记仍用清理按钮清。团战/世界Boss 是另一套伤害行(@1156275 Dt.hp=...,且服务器记账),不在覆盖内。v1.0.29 已由用户在 iPhone Safari(Userscripts App)实测可用(2026-11-29 09:24「可以了」;注意下载到手机的文件名会丢 .user.js 后缀,须在文件 App 里改名补上 Userscripts 才认)。v1.0.30(用户要求):最小化改成向右收掉——点标题栏「—」整块面板隐藏,屏幕右边缘留竖排小标签「◀ 修改器」(高度跟随面板当前 top),点标签恢复;旧的只折叠 pctBody 的行为废弃。v1.0.31(用户要求):①去「修改器」名——@name 改「PokeCatch 便签」、面板标题改「便签」、页脚与小标签同步,截图里看不出是修改器;②新增截图隐藏:标题栏加「隐」按钮,点后将面板与小标签全隐藏,只在屏幕右上角留 38×38、透明度 .03 的热区 #pctGhost,点热区恢复;③修拖动:标题栏 CSS 加 touch-action:none——触屏上没有它时拖动被浏览器当滚动手势吞掉(pointercancel),这就是「可移动没了」的原因(桌面鼠标不受影响)。v1.0.32(用户报团体战不能百分百捕捉):游戏又更新(bundle app.adfde98d5a)——扔球摇晃循环改制,不再调 Math.random(),改调 pt():有 wk 的遇敌走种子随机 Pa(wk,"wildcatch"),其余走游戏自家随机 da;旧捕获补丁模式(Math.random 版)命中 0、全场捕获其实都已失效,只是野外多为重复自动收服/高概率看不出来,团战 boss 概率低(RAID.CATCH)才暴露。团战捕获走的是同一个扔球函数(保底大师球是 pityReady 时传 {prob:1} 的 A 参数),修法:捕获补丁模式改为 for(;X<4&&FN()<Y;) 的通用形(掐住 FN() 调用本身,种子/普通随机都覆盖),旧 Math.random 形作 fallback(nCap===0 时才试)。v1.0.33:接入自动更新——脚本托管到 GitHub 仓库 TAC650/bianqian(公开仓,raw 直链),头部加 @updateURL/@downloadURL,油猴按其更新设置自动检查并装新版(设置在面板 localStorage、不随脚本更新丢失);今后发新版须同步推送该仓库。iOS 的 Userscripts App 不支持 @updateURL 自动更新,手机仍手动换文件。v1.0.34(2026-11-29,用户发来第三方「自动升阶刷级口味 v1.5.9」包要求把升阶口味做进来):新增第五页签「进阶」——升阶+刷口味,移植自该包的核心机制但换了路子:①加载前补丁新增第五处改写:把 bundle 里唯一的 X.App={refresh: 前面加上 globalThis.PC=X,把游戏模块命名空间暴露出来(状态行加「模块补丁」,命中恰 1 才算打上);②进阶功能全部调游戏原生接口(Underground.rankUp 升阶、Game.useItem 吃自己的糖补级、Game.feedTaste 喂口味、Game.useMystery 彩虹方块解锁/重抽),不直接改存档字段、落盘走游戏自己的 save,因此不需要守卫;面板经 postMessage 发命令、页面模块回传日志。升阶口径与原包一致:Lv.100+同属性同阶宝石(需当前阶+1 颗)才升,升后阶+1、等级回 5、经验清零,最高 5 阶;自动补级默认关(开了才吃糖)、连续升阶默认关。口味:五种口味(辣攻/酸防/干特攻/苦特防/甜速)、每只上限默认 30 颗、可选 20 种目标性格(达到就停)、未解锁先用彩虹方块开、下降项撞车用彩虹方块重抽(默认最多 3 次)。没搬的:对方的强制离线(拦截云同步——用户要在线交换/云存档,搬了反而坏事)、自动刷级(操纵冒险状态机长跑的机器人,与手动 Lv.100 重叠且脆)、树果(只服务于刷级)、非法精灵检测红框(与升阶口味无关)、对方的隐藏自检(?pc-self-check=1 会白送宝石/神奇糖果并强升一只——查证属实,不搬)、精灵选择弹窗(先用队伍/全部两档范围顶着)。离线验:五处补丁在当前 bundle(app.adfde98d5a 样本)各命中 1/1/2/1/1、改后整包解析通过;进阶模块用假原生接口跑了 5 个场景 21 项断言全过(升阶/连续补级/口味解锁+性格/撞车跳过/预览不改数据)。实机待验:模块补丁状态行、升阶一只、刷口味一只。v1.0.35(2026-11-29,用户实机报「刷口味开始变了,但是属性没涨」):查 bundle 定案——调用没错(与原包同一条链:Game.feedTaste(uid,属性键),喂后只改 mon.taste 并走游戏自己的 save,原包也没有额外的重算/刷新步骤),是机制+我们显示两头的问题:①口味不加固定点数,只养「口味点数」(每颗 +1、满 25 点),属性=floor((floor(2*种族值*等级/100)+5)*阶倍率*口味倍率)(Game.statsOf),口味倍率=1+eff(点数)−(下降项 0.2),eff 是递减曲线(1 点 +1.26%、5 点 +5.92%、25 点封顶 +20%);低等级/低种族值时单颗涨幅 <1 点被取整吃掉,数字不动(Lv40 伊布喂 1 颗攻击 49→49、喂 3 颗才 49→50;Lv100 喷火龙喂 5 颗 173→183);且喂一种会按二次曲线衰减另一种已养成的口味、加成总额封顶 20%,此消彼长。②我们的完成日志只打口味点数、没打真实属性,刷完也没像升阶那样调 App.refresh,游戏界面停在旧数字。修(只动口味,升阶/金币/Lv.100 等口径未碰):喂前/喂后用游戏原生 Game.statsOf 读真实属性,日志打「真实攻击 A → B(+d)」和加成百分比;涨幅被取整吃掉时明说机制;衰减了别的口味时打提示;每只刷完调 App.refresh 刷新游戏界面;进阶页文案改成真实口径(删「加属性点」说法)。离线验:模拟测试升级为 bundle 真语义(TASTES.feed/eff/mult/draw 与 statsOf 逐行复刻),8 场景 40 项断言全过(含解锁+性格、低等级取整、衰减、真实涨幅);五处补丁命中数不变(闪率1/捕获1/孵蛋2/无敌1/模块1)。实机待验:刷口味看日志真实属性行与游戏界面数字。
+  - v1.0.13:用户实测 v1.0.9 的 hp 钉 99999 仍没用——读源码上限公式定案:curHp=min(存档hp, 现算上限 ot),ot=种族HP×等级系数×Da()×(hpMult||1),单钉 hp 必然被钳回正常上限;改为同时钉 hpMult=999(宝可梦自带字段,游戏战斗系统自己也给单位设这个值)并 hp=999999,血池约×999;落盘值须刷新页面才载入内存生效。v1.0.14:用户指出 Lv.100 与无限生命把对手也开了——属实:旧版按形状全存档递归匹配,adv.battle.enemies 对手快照也被钉了 hpMult/hp、点 Lv.100 也会扫到对手;改为只认主存档 mons+寄养 pension 名单,并按指纹(hpMult=999 且 hp=999999)清理已误钉的敌方快照。v1.0.15:开关状态持久化到 localStorage(__pctToggles),刷新自动恢复——此前用户为无限生命刷新页面后闪率/捕获被清零、误以为失效(15:12 验证时闪率开关确为 OFF;恢复后实测野外 8 遇敌 8 异色,机制无恙)。另实测:异色捕获本地无全屏弹窗,曝光面是云端世界墙(WALL,45秒轮询,走 Supabase 云连接;本地/掉线时墙为空、自己的事件也发不出去)。v1.0.16:用户报 Lv.100 按钮没用——根因同最早的金币 bug:actLevelUp 只写一次存档文件,游戏运行中内存是旧等级,下一次自动存档(数秒内)就把文件盖回;13:13 那次生效是恰好中间刷新过。改锁定式:guard.level 开后 patchLevelOnData 在每次落盘把主存档 mons+寄养的 level 钉 100(与 HP 同口径、只限自己),按钮文案随状态切换,状态进 __pctToggles 持久化。v1.0.17(用户拍板):不要一创建就自动升 100,升级由用户自己决定——撤销 Lv.100 锁定,改回手动一键升:guardedApply 的 byKey 值补丁只钉住点击时那批等级路径,新抓的宝可梦是新路径、不受影响;同时守卫改为脚本初始化即安装(赶在游戏捕获原始 setItem 引用之前),堵住此前疑似绕过导致钉不住的竞态。实测定位(15:51-15:56):当前丰缘队伍确实住在主存档 mons 数组尾部(mons.158-168,精简 6 字段格式),游戏每到新地区从头开队、旧地区宝可梦保留在同一数组前面;SAVE_KEY 仍为 gachamon-save-v1(bundle CONFIG 实证),pokecatch-save 系列与 -mine/-top 后缀键为云同步影子键。v1.0.18:16:09 受控实验定案——点旧按钮后守卫写回链太慢(全量扫描+diff 数秒),期间游戏自动存档与云上传把旧等级盖回,且 bundle 实证云同步按 badges/updatedAt 比较存档新旧、旧 updatedAt 的本地修改会被云端旧档压掉;另点击后游戏出现约 3 分钟「游戏加载失败」(网络字样、自行恢复,属网络抖动非存档损坏)。用户提醒第一次成功(13:13)时敌方没被升:核对属实且现行代码同样只碰自己 mons+寄养名单、不碰 adv.battle.enemies(且敌方快照每场战斗重新生成)。改快速通道:点按钮只读主存档新鲜原文→改等级(仅自己名单)→updatedAt 拨快 120 秒→守卫值补丁兜底→150ms 内写回并刷新,复刻第一次成功的「改完即全新加载」条件。v1.0.19:全套回归(2026-11-27 16:31-16:52)查出总根源——patchBuffsOnData 自 v1.0.9 起被调用却从未定义,守卫钩子每次落盘在 stringify 前抛错被 try/catch 吞掉,byKey 增量、HP 钉定、增益钉定全被静默丢弃;只有走 writeBack 直写的功能(金币、Lv.100 快速通道、图鉴)活着,这就是「改好一个坏一个」。本版补回 buff 钉定(金果 golden-razz-berry capture×1.5、星星果 starf-berry shiny×2,until 滚动 8h、剩余<1h 才续),钩子改逐补丁隔离 try/catch。回归实测:闪率 50% 野外 10 遇 7 闪、捕获 10/10;无限生命因钩子 bug 未生效(742/742),本版修;图鉴只剩 173/649(中午曾全解锁,疑被云端旧档覆盖),待重新解锁;道具 +999 点后无可见效果(精灵球不进背包列表),未证实。新增生蛋闪率:源码定案蛋异色由 hatch 时 ao(egg) 决定(蛋有 shiny 字段直接用,否则 an("egg",k) 固定种子 roll 比 eggRate),故守卫在闪率开启时给每颗未定性蛋按面板百分比 roll 一次,中写 shiny=true、未中留 __pct 标记防重 roll。v1.0.20:用户报「闪光又没用了」——18:06-18:13 实测闪率机制无恙(100% 野外 6/6 全闪、共 10 只,钩子计数 104 万+),真问题是闪率行的开关被排版挤坏:该行 label 不在 flex 直属层、label 默认 inline 使 width:38px 失效,开关缩成一条缝,鼠标点不中且看着像关着(用户把百分比填了 100 但开关根本没打开)。修:.sw 加 display:inline-block+vertical-align:middle,三开关同尺寸;页脚/设置页/启动日志的版本号统一走 VERSION 常量(v1.0.19 时页脚漏改、与日志不一致,一并根治)。v1.0.21(2026-11-28 游戏更新适配):新 bundle app.d950db2210.js——SAVE_KEY 不变、MEW_CHANCE 仍 3e-4、果子 id 与 hpMult 公式不变;但①捕获扔球函数 pt 改名 wt(摇晃判定仍是 Math.random<prob^0.25 四连,钩子改认 wt 并兼容 pt);②野外异色改制:不再走 Math.random,改由 d.fixedRoll("wild", nextWild()) < shinyRate×buffMult 固定种子决定(与蛋/化石同制),旧 As 定点调制失效——改在主世界包住 window.Game.fixedRoll:seed==="wild" 时按面板百分比直接返回 0 判闪,其余种子(egg/fossil/geode)原样透传;面板状态行新增「野外闪率种子钩子:已接上/未接上」(data-pct-fr)。蛋异色 ao() 逻辑未变(先读 egg.shiny),存档侧盖章继续有效。v1.0.21 实测无效(2026-11-28 00:35-00:45):面板/钩子/开关都正常、状态行「种子钩子:未接上」、野外 6 遇 0 闪——深挖 bundle 定案:模块命名空间是包内闭包对象(变量 mr),从未挂到 window,window.Game 根本不存在;且 __seal 后 Yi() 把模块函数属性逐个改成不可配置的锁定 getter,setter 只 warn 不赋值——运行期包 fixedRoll 双重无路。v1.0.22 改加载前拦截:注入钩子守住 Node.prototype.appendChild/insertBefore,boot.js 插入 app.*.js 脚本时先扣下,fetch 其源码(CDN 带 Access-Control-Allow-Origin:*、页面无 CSP),把全包唯一的 X.fixedRoll("wild",Y) 调用改写为 ((window.__pctGate&&window.__pctGate())?0:X.fixedRoll("wild",Y)),再以 blob URL 放行;__pctGate 由面板 postMessage 的百分比驱动(用钩子保存的原始 Math.random 掷点,关/0% 时恒 false、原判定原样保留)。化石/晶洞的 fixedRoll 调用不碰。状态行改报「野外闪率补丁:已打上/未打上/准备中」(data-pct-patch,改写命中数恰为 1 才算打上,拉取失败则放行原脚本并报未打上)。本地已验:改写在真 bundle 上命中 1 处、改后整包语法解析通过;实机待用户装后验。v1.0.23(2026-11-28 09:06 用户报百分百捕获没用了):游戏又更新(bundle app.ed6f25e306.js)——捕获扔球函数三度改名 wt→mt(函数 mt,摇晃循环 for(;Ya<4&&Math.random()<Xa;)Ya++ 结构不变),且包尾模块把 Math.random 换成自家包装(ke() 供随机),栈上多一层、认帧名+固定深度的旧钩子双重失效。修法:捕获也改走加载前结构补丁——全包唯一的 for(;X<4&&Math.random()<Y;) 改写为 for(;X<4&&((window.__pctCap&&window.__pctCap())?0:Math.random())<Y;),__pctCap 直读面板捕获开关;状态行分列「捕获补丁」(data-pct-patchcap);栈钩子保留作兜底(扫描 2-5 层帧名 pt/wt/mt)。离线验:当前 bundle 上闪率、捕获两模式各命中 1 处。v1.0.23 神兽捕获已由用户自测通过(2026-11-28 13:54「已经能百分百捕捉神兽了」)。v1.0.24(2026-11-28,用户问孵蛋时间能减少么):源码定案——蛋 hatchAt=laidAt+HATCH_MIN*6e4(HATCH_MIN=240,即 4 小时),可孵判定 lo() 就是 now>=hatchAt,界面倒计时直读存档字段;存档加载时游戏只把 hatchAt 往下钳到 laidAt+240 分钟(改小不回弹),时钟防作弊只处理 laidAt 在未来的情况、只改 hatchAt 不触发。做法两件:①资源页「全部蛋立即孵化」按钮——Lv.100 同款快速通道把现有蛋 hatchAt 改到 now、写回刷新;②「新蛋孵化缩短」开关+分钟数(默认 5)——加载前补丁新增第三处改写:全包 2 处下蛋点 hatchAt:X+CFG.HATCH_MIN*6e4 改为 hatchAt:X+((window.__pctHatch&&window.__pctHatch())||CFG.HATCH_MIN*6e4),__pctHatch 由面板 postMessage 的 hatchMin 驱动(关时返回 null 走原值);状态行加「孵蛋补丁」(data-pct-patchhatch,命中恰 2 处算打上);开关状态进 __pctToggles 持久化。v1.0.24 立即孵化实测无效(2026-11-28 14:05 诊断):面板 v1.0.24、三补丁全「已打上」,培育屋 4 颗蛋全在孵化器(孵化器即 pension.eggs 本身,目标数组没错);点执行后刷新,4 颗蛋倒计时只按真实时间减少、未变可孵。定案:按钮只有一次性直写、没有守卫兜底——刷新载入时云端旧档可抢先(sn/Ln),且诊断期间存在第二个活着的游戏实例(用户在另一标签白银山抓了异色狃拉、与诊断标签共用 localStorage 每 3 秒落盘)会把修改盖回;bundle 里 hatchAt 赋值只有加载钳制与时钟异常平移两处,不存在按 laidAt 重算。v1.0.25 修:按钮点下后武装 guard.hatchNowUntil(10 分钟),守卫每次落盘把所有蛋 hatchAt 压到当前时刻(新增 patchHatchNowOnData 并纳入钩子门控),与 Lv.100 的防覆盖同理;诊断用的多余游戏窗口已由助手关闭。v1.0.25 立即孵化已由用户实测通过(2026-11-28 14:30「快速孵蛋可以了」;中间小插曲:助手每次交付文件同名,用户一度装到下载夹里的 v1.0.24 旧副本,改发带版本号文件名后解决——今后交付一律用带版本号的文件名)。v1.0.26(用户问「能增加孵蛋闪率么」):蛋闪率从野外闪率里独立出来——资源页新增「蛋闪率」开关+百分比(默认 50%),patchEggsOnData 改读 state.eggPct 且不再要求野外闪率开启,守卫门控纳入 eggShiny;__pct 标记语义改为「上次掷骰用的百分比」,把概率调高后,旧蛋(此前低概率没中的)会在落盘时按新概率补掷一次,已带 shiny 的蛋不碰;战斗页野外闪率说明里关于蛋的旧文案已同步改掉。蛋闪率的实机验证仍欠:开 100% 后盖章现有蛋→立即孵化→看是否出闪。v1.0.27(用户问「无限生命改的 hp 几万能交换么」后拍板加):战斗页新增「交换前清理血量」按钮——查证:trade_create 把 mon 对象原样发服务器挂单、客户端不清洗,hpMult/hp 会跟过去;对方游戏血量公式认 hpMult(服务器是否转发/清洗看不到),且挂单公开可见、游戏有 admin_ban/admin_take_mons,风险明确。清理逻辑 cleanHpOnData:只清带 hpMult 的宝可梦(玩家存档里出现 hpMult 即是被钉的),hpMult 与 hp 一并删(hp==null 游戏按满血读),handler 先关无限生命开关防守卫重钉,再快速通道写回刷新。v1.0.27 清理实测无效(2026-11-28 16:12 诊断):点清理刷新后设置页搜 hpMult 仍 88 处=999 一个未少(84 mons+1 pension+3 under.slots;另发现 under.slots[].mons 也有钉副本),急冻鸟卡片 797/797 前后未变(那只本身没被钉、对照无效,计数才是证据)。定案:同 v1.0.24 的病——一次性直写无守卫兜底,刷新载入的云端/内存旧档盖回;且诊断期间宝可梦 543→551 只、新抓的 mons.541-543 也带 999,证明另有活着的游戏实例(用户主玩标签,内存里无限生命开着)在每 3 秒落盘重钉全队。v1.0.28 修:武装 guard.cleanHpUntil(10 分钟)+patchCleanHpOnData 进钩子链(无限生命关着时每次落盘自动清),cleanHpOnData 补扫 under.slots,按钮文案加「只留一个标签、在你玩的标签里点」。v1.0.29(用户要求:无限生命改成打不掉血/无敌,不要血池×999):源码定案——全游戏主战斗引擎只有一个伤害落点 Xt(p,b):p.hp=Math.max(0,curHp(p)-b)(全包 Math.max(0,X.curHp(Y)-Z) 仅 1 处;普通攻击/多目标/反击/状态毒伤/混乱自伤全走它),敌方单位由工厂 ka() 统一带 foe=true、己方没有。改走加载前补丁第四处:.hp=Math.max(0,X.curHp(Y)-Z) 改为伤害项先过 ((__pctInv&&__pctInv()&&!Y.foe)?0:Z);状态行加「无敌补丁」(data-pct-patchinv,命中恰 1)。原「无限生命」开关(tgHp)改语义为无敌:状态走 postMessage 的 inv 字段,guard.hp 钉血永久停用(保持 false),旧 __pctToggles 的 hp:true 恢复时迁移为无敌;已钉的 88 处印记仍用清理按钮清。团战/世界Boss 是另一套伤害行(@1156275 Dt.hp=...,且服务器记账),不在覆盖内。v1.0.29 已由用户在 iPhone Safari(Userscripts App)实测可用(2026-11-29 09:24「可以了」;注意下载到手机的文件名会丢 .user.js 后缀,须在文件 App 里改名补上 Userscripts 才认)。v1.0.30(用户要求):最小化改成向右收掉——点标题栏「—」整块面板隐藏,屏幕右边缘留竖排小标签「◀ 修改器」(高度跟随面板当前 top),点标签恢复;旧的只折叠 pctBody 的行为废弃。v1.0.31(用户要求):①去「修改器」名——@name 改「PokeCatch 便签」、面板标题改「便签」、页脚与小标签同步,截图里看不出是修改器;②新增截图隐藏:标题栏加「隐」按钮,点后将面板与小标签全隐藏,只在屏幕右上角留 38×38、透明度 .03 的热区 #pctGhost,点热区恢复;③修拖动:标题栏 CSS 加 touch-action:none——触屏上没有它时拖动被浏览器当滚动手势吞掉(pointercancel),这就是「可移动没了」的原因(桌面鼠标不受影响)。v1.0.32(用户报团体战不能百分百捕捉):游戏又更新(bundle app.adfde98d5a)——扔球摇晃循环改制,不再调 Math.random(),改调 pt():有 wk 的遇敌走种子随机 Pa(wk,"wildcatch"),其余走游戏自家随机 da;旧捕获补丁模式(Math.random 版)命中 0、全场捕获其实都已失效,只是野外多为重复自动收服/高概率看不出来,团战 boss 概率低(RAID.CATCH)才暴露。团战捕获走的是同一个扔球函数(保底大师球是 pityReady 时传 {prob:1} 的 A 参数),修法:捕获补丁模式改为 for(;X<4&&FN()<Y;) 的通用形(掐住 FN() 调用本身,种子/普通随机都覆盖),旧 Math.random 形作 fallback(nCap===0 时才试)。v1.0.33:接入自动更新——脚本托管到 GitHub 仓库 TAC650/bianqian(公开仓,raw 直链),头部加 @updateURL/@downloadURL,油猴按其更新设置自动检查并装新版(设置在面板 localStorage、不随脚本更新丢失);今后发新版须同步推送该仓库。iOS 的 Userscripts App 不支持 @updateURL 自动更新,手机仍手动换文件。v1.0.34(2026-11-29,用户发来第三方「自动升阶刷级口味 v1.5.9」包要求把升阶口味做进来):新增第五页签「进阶」——升阶+刷口味,移植自该包的核心机制但换了路子:①加载前补丁新增第五处改写:把 bundle 里唯一的 X.App={refresh: 前面加上 globalThis.PC=X,把游戏模块命名空间暴露出来(状态行加「模块补丁」,命中恰 1 才算打上);②进阶功能全部调游戏原生接口(Underground.rankUp 升阶、Game.useItem 吃自己的糖补级、Game.feedTaste 喂口味、Game.useMystery 彩虹方块解锁/重抽),不直接改存档字段、落盘走游戏自己的 save,因此不需要守卫;面板经 postMessage 发命令、页面模块回传日志。升阶口径与原包一致:Lv.100+同属性同阶宝石(需当前阶+1 颗)才升,升后阶+1、等级回 5、经验清零,最高 5 阶;自动补级默认关(开了才吃糖)、连续升阶默认关。口味:五种口味(辣攻/酸防/干特攻/苦特防/甜速)、每只上限默认 30 颗、可选 20 种目标性格(达到就停)、未解锁先用彩虹方块开、下降项撞车用彩虹方块重抽(默认最多 3 次)。没搬的:对方的强制离线(拦截云同步——用户要在线交换/云存档,搬了反而坏事)、自动刷级(操纵冒险状态机长跑的机器人,与手动 Lv.100 重叠且脆)、树果(只服务于刷级)、非法精灵检测红框(与升阶口味无关)、对方的隐藏自检(?pc-self-check=1 会白送宝石/神奇糖果并强升一只——查证属实,不搬)、精灵选择弹窗(先用队伍/全部两档范围顶着)。离线验:五处补丁在当前 bundle(app.adfde98d5a 样本)各命中 1/1/2/1/1、改后整包解析通过;进阶模块用假原生接口跑了 5 个场景 21 项断言全过(升阶/连续补级/口味解锁+性格/撞车跳过/预览不改数据)。实机待验:模块补丁状态行、升阶一只、刷口味一只。v1.0.35(2026-11-29,用户实机报「刷口味开始变了,但是属性没涨」):查 bundle 定案——调用没错(与原包同一条链:Game.feedTaste(uid,属性键),喂后只改 mon.taste 并走游戏自己的 save,原包也没有额外的重算/刷新步骤),是机制+我们显示两头的问题:①口味不加固定点数,只养「口味点数」(每颗 +1、满 25 点),属性=floor((floor(2*种族值*等级/100)+5)*阶倍率*口味倍率)(Game.statsOf),口味倍率=1+eff(点数)−(下降项 0.2),eff 是递减曲线(1 点 +1.26%、5 点 +5.92%、25 点封顶 +20%);低等级/低种族值时单颗涨幅 <1 点被取整吃掉,数字不动(Lv40 伊布喂 1 颗攻击 49→49、喂 3 颗才 49→50;Lv100 喷火龙喂 5 颗 173→183);且喂一种会按二次曲线衰减另一种已养成的口味、加成总额封顶 20%,此消彼长。②我们的完成日志只打口味点数、没打真实属性,刷完也没像升阶那样调 App.refresh,游戏界面停在旧数字。修(只动口味,升阶/金币/Lv.100 等口径未碰):喂前/喂后用游戏原生 Game.statsOf 读真实属性,日志打「真实攻击 A → B(+d)」和加成百分比;涨幅被取整吃掉时明说机制;衰减了别的口味时打提示;每只刷完调 App.refresh 刷新游戏界面;进阶页文案改成真实口径(删「加属性点」说法)。离线验:模拟测试升级为 bundle 真语义(TASTES.feed/eff/mult/draw 与 statsOf 逐行复刻),8 场景 40 项断言全过(含解锁+性格、低等级取整、衰减、真实涨幅);五处补丁命中数不变(闪率1/捕获1/孵蛋2/无敌1/模块1)。实机待验:刷口味看日志真实属性行与游戏界面数字。v1.0.36(2026-11-30,用户实机报「全队升 Lv.100 把电脑里当前地区的也全升了」,并要求每个可改数值标出上限在哪、超了会不会封号):①升 Lv.100 改为只升出战队伍——根因:btnLv 旧代码 pin 遍历整个 data.mons,而 mons 是全地区收藏共用的一个数组(每到新地区从头开队、旧地区精灵留在同一数组里,电脑里的也在里面),外加寄养 pension 也一并钉,范围天然超标,byKey 守卫补丁也照着这份全量名单生成、重放同样放大。修:新增 levelUpTeamOnData(纯函数,可测),只认存档 team 数组的 uid 名单(bundle 实证:游戏自己用 i.team.includes(mon.uid) 认队伍,精灵工厂 ss() 生成的每只都带 uid),补丁只从队伍名单生成;读不到 team 名单直接取消,绝不退回全升;寄养不再升。②数值上限盘点+标注+超线确认——硬上限(bundle 写死):等级 100(CONFIG.MAX_LEVEL:100,精灵生成 ss() 里 level 先过 Math.min(MAX_LEVEL,...) 钳制)、口味点数 25/项(CONFIG.TASTES.MAX:25,feed 里 Math.min(s.MAX,...) 封顶、合法性校验 _e 也按 MAX 判)、阶 5(Underground 配置 RANK_MAX:5,rankOf 满阶报 Rang maximum)、新蛋孵化 240 分钟(CONFIG.HATCH_MIN:240)、概率 100%(闪率/蛋闪率输入与代码双向钳 1-100)。无硬上限:金币 money(bundle 全文无 money 封顶,收入直接相加)、单种道具数量(Game.addItem 即 ro:i.items[v]=Jn(v)+Te,无钳制)——给经验线并在面板明说性质:金币总量 100 亿(用户自改到过、没出事的观察值,仅观察不保证;云端 save_put/save_push 的服务器校验在 bundle 里看不到,不能说超了一定没事)、单种道具 9999(正常玩家长期积累千级量级的保守线,无代码依据、经验值)。代币是服务器记账、本地存档无字段,不存在本地上限。执行前警告 warnOverSoft:金币按改后总量、道具按现有+新增算,超经验线先写日志警告再弹 confirm,用户取消就不执行——不静默放行、也不硬拦;高级数值表手动改值同规(level>100 按硬上限警告确认,money/items 字段超线走同一警告)。面板各数字输入旁已加小字:硬上限写「游戏上限 X」,无硬上限写「无游戏上限;经验线 X」。离线验:新增 tools/test-v1036.cjs(假存档断言只升 team 名单:同地区电脑里/旧地区/寄养全不动,守卫按 byKey 路径重放到旧档副本后仍只有队伍变;overSoft/warnOverSoft 边界与取消路径);原 test-adv/test-bundle-patch 复跑全过。实机待验:点升 100 后查电脑里同地区一只非队伍精灵等级没变;金币把总量填超 100 亿应先弹确认。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -52,7 +52,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.35';
+  var VERSION = '1.0.36';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 50, origRandom: Math.random };
 
   // v1.0.4:随机数钩子必须运行在游戏页面本体里(油猴脚本在隔离环境里改 Math.random 游戏看不见)。
@@ -941,6 +941,39 @@ function pctAdvMain(){
     log(n? ('已把 '+n+' 只宝可梦设为 Lv.100') : '未找到宝可梦数据');
     return touched;
   }
+  // ---------- 数值上限(v1.0.36) ----------
+  // 硬上限是游戏 bundle 写死的(等级 100=CONFIG.MAX_LEVEL、口味点数 25/项=TASTES.MAX、阶 5=RANK_MAX、孵化 240 分钟=HATCH_MIN),
+  // 由游戏自己钳制,这里只标注;下面两项游戏没封顶,给的是经验线:超过执行前先警告+确认,决定权在用户。
+  var LIMITS = {
+    money: { soft: 10000000000, note: '金币在游戏代码里没有封顶。100 亿是经验线:是你自己改到过、没出事的观察值,不是安全承诺;云端存档校验在服务器侧,客户端看不到,超太多会不会被盯上没人能保证。' },
+    item: { soft: 9999, note: '单种道具在游戏代码里没有封顶(addItem 直接相加)。9999 是按正常玩家量级(长期积累到千级)给的保守经验线,没有代码依据。' }
+  };
+  function overSoft(value, soft){ return typeof value === 'number' && isFinite(value) && typeof soft === 'number' && soft > 0 && value > soft; }
+  function warnOverSoft(log, label, value, soft, note){
+    if (!overSoft(value, soft)) return true;
+    log('⚠ ' + label + ' 将达到 ' + value + ',超过经验线 ' + soft + '。' + (note || '') + ' ——继续与否由你决定');
+    var ok = true;
+    try { ok = confirm('⚠ ' + label + ' 将达到 ' + value + ',超过建议线 ' + soft + '\n' + (note || '') + '\n仍要继续吗?'); } catch(e){ ok = true; }
+    if (!ok) log('已取消:' + label + ' 超过经验线,本次不改');
+    return ok;
+  }
+  /*__LIMITS_END__*/
+  // 只升出战队伍(v1.0.36):队伍由存档 team 数组(uid 名单)界定——bundle 实证游戏自己用 i.team.includes(mon.uid) 认队伍,
+  // 精灵工厂 ss() 生成的每只都带 uid。mons 数组是全地区收藏的大杂烩(电脑里的、旧地区的都在里面),绝不能整表遍历。
+  // 读不到 team 名单时返回 teamSize=0,由调用方取消,绝不退回全升。寄养 pension 不在队伍里,不升。
+  function levelUpTeamOnData(data){
+    var teamUids = {};
+    if (isObj(data) && Array.isArray(data.team)) data.team.forEach(function(u){ if (typeof u === 'string' && u) teamUids[u] = 1; });
+    var n = 0, patches = [];
+    if (isObj(data) && Array.isArray(data.mons)) data.mons.forEach(function(m, i){
+      if (isObj(m) && typeof m.uid === 'string' && teamUids[m.uid] && typeof m.level === 'number' && m.level !== 100) {
+        m.level = 100; n++; patches.push({ path: ['mons', i, 'level'], value: 100 });
+      }
+    });
+    return { n: n, patches: patches, teamSize: Object.keys(teamUids).length };
+  }
+  /*__LVTEAM_END__*/
+
   // 图鉴真实结构(实测):存档顶层 dex 对象,dex.<编号> = { caught:次数, firstAt:毫秒时间戳, regs:{<地区>:1}, n:1 }
   // 未捕获的编号没有条目。解锁 = 给缺失编号按同样格式新建条目。
   var REGIONS = [ [1,151,'kanto'], [152,251,'johto'], [252,386,'hoenn'], [387,493,'sinnoh'], [494,649,'unova'] ];
@@ -1043,18 +1076,18 @@ function pctAdvMain(){
   + '<div class="pg on" id="pg-battle">'
   +   '<div class="row"><span>无敌(战斗不受伤害)<br><small style="color:#8fa0bd">加载前补丁掐住全游戏唯一的伤害结算点:自己的宝可梦受到的伤害直接归零(状态行看「无敌补丁:已打上」)。不改存档、不钉血池——没有 hpMult、没有几十万血,交换不用清理。团战/世界Boss 是另一套引擎+服务器记账,不在此覆盖内</small></span><label class="sw"><input type="checkbox" id="tgHp"><i></i></label></div>'
   +   '<div class="row"><span>百分百捕获<br><small style="color:#8fa0bd" id="hookStat">页面钩子:检测中…</small><br><small style="color:#8fa0bd">已按游戏源码定位扔球判定:只砸扔球的4次摇晃判定,不碰伤害/遇敌;开启时可能略卡,建议×1速度;另有金果增益×1.5常驻兜底</small></span><label class="sw"><input type="checkbox" id="tgCap"><i></i></label></div>'
-  +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。100%=只只闪;本地不会全屏弹窗,但云端在线时异色记录会进世界墙给其他玩家看,慎用。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
-  +   '<div class="row"><span>全队升到 Lv.100(仅自己的宝可梦,手动点)</span><button id="btnLv">执行</button></div>'
+  +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。100%=只只闪;本地不会全屏弹窗,但云端在线时异色记录会进世界墙给其他玩家看,慎用。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设;概率本身封顶 100%</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>出战队伍升到 Lv.100(手动点)<br><small style="color:#8fa0bd">只升当前出战队伍(team 名单内),电脑里、其他地区的宝可梦不碰(v1.0.36 修:旧版把整个收藏全升了)。等级是游戏硬上限 100(MAX_LEVEL),升满即止</small></span><button id="btnLv">执行</button></div>'
   +   '<div class="row"><span>交换前清理血量<br><small style="color:#8fa0bd">一键关掉无限生命并清掉被钉过的 hpMult/hp,刷新后血量恢复正常满血,拿去交换/挂单看不出改过。必须在你玩的那个标签里点、且只留一个游戏标签(别的标签里无限生命开着会把全队重新钉上)。想恢复无限生命:重新打开上面开关并刷新一次</small></span><button id="btnCleanHp">执行清理</button></div>'
   + '</div>'
 
   + '<div class="pg" id="pg-res">'
   +   '<div class="row"><span>全部蛋立即孵化(寄养屋)<br><small style="color:#8fa0bd">把所有蛋的孵化时间直接改到现在,刷新后点蛋即可孵化;蛋的异色在下蛋时已定,不受影响。点时只能开一个游戏标签;刷新后若还在倒计时,再刷新一次(守卫已钉住落盘)</small></span><button id="btnHatchNow">执行</button></div>'
-  +   '<div class="row"><span>新蛋孵化缩短<br><small style="color:#8fa0bd">开启后,新下的蛋按右边分钟数孵化(原版 240 分钟=4 小时);靠加载前补丁改下蛋那一行(状态行看「孵蛋补丁:已打上」),已存在的蛋用上面按钮</small></span><span><input type="number" id="amtHatch" value="5" min="1" max="240" style="width:56px"> 分钟 <label class="sw"><input type="checkbox" id="tgHatch"><i></i></label></span></div>'
-  +   '<div class="row"><span>蛋闪率(独立于野外闪率)<br><small style="color:#8fa0bd">开启后,守卫在落盘时给每颗还没定性的蛋按右边概率预定异色(孵化时游戏先认蛋上的异色标记,所以有效);把概率调高后,之前在低概率下没中的蛋会按新概率补掷一次。100%=颗颗闪。已孵出的蛋不变</small></span><span><input type="number" id="amtEggPct" value="50" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgEggShiny"><i></i></label></span></div>'
-  +   '<div class="row"><span>宝可梦币 ₽(字段 money)</span><span><input type="number" id="amtCoin" value="999999"> <button id="btnCoin">添加</button></span></div>'
-  +   '<div class="row"><span>代币<br><small style="color:#8fa0bd">实测:不在本地存档里(16份存档全搜过),是服务器记账,本地改不了</small></span><span><input type="number" id="amtToken" value="999999"> <button id="btnToken">添加</button></span></div>'
-  +   '<div class="row"><span>添加数量(物品)</span><input type="number" id="amtItem" value="999"></div>'
+  +   '<div class="row"><span>新蛋孵化缩短<br><small style="color:#8fa0bd">开启后,新下的蛋按右边分钟数孵化(原版 240 分钟=4 小时,即游戏上限 HATCH_MIN);靠加载前补丁改下蛋那一行(状态行看「孵蛋补丁:已打上」),已存在的蛋用上面按钮</small></span><span><input type="number" id="amtHatch" value="5" min="1" max="240" style="width:56px"> 分钟 <label class="sw"><input type="checkbox" id="tgHatch"><i></i></label></span></div>'
+  +   '<div class="row"><span>蛋闪率(独立于野外闪率)<br><small style="color:#8fa0bd">开启后,守卫在落盘时给每颗还没定性的蛋按右边概率预定异色(孵化时游戏先认蛋上的异色标记,所以有效);把概率调高后,之前在低概率下没中的蛋会按新概率补掷一次。100%=颗颗闪。已孵出的蛋不变。概率本身封顶 100%</small></span><span><input type="number" id="amtEggPct" value="50" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgEggShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>宝可梦币 ₽(字段 money)<br><small style="color:#8fa0bd">无游戏上限(代码里金币没封顶);经验线:总量别超 100 亿——那是你自改到过、没出事的观察值,不保证安全;超过会先弹确认再执行</small></span><span><input type="number" id="amtCoin" value="999999"> <button id="btnCoin">添加</button></span></div>'
+  +   '<div class="row"><span>代币<br><small style="color:#8fa0bd">实测:不在本地存档里(16份存档全搜过),是服务器记账,本地改不了,也就没有本地上限可标</small></span><span><input type="number" id="amtToken" value="999999"> <button id="btnToken">添加</button></span></div>'
+  +   '<div class="row"><span>添加数量(物品)<br><small style="color:#8fa0bd">单种道具无游戏上限(addItem 没封顶);经验线 9999 个/种(精灵球、经验糖、果子、口味方块、宝石都算道具),超过会先弹确认</small></span><input type="number" id="amtItem" value="999"></div>'
   +   '<div style="margin:8px 0"><input type="text" id="itemSearch" placeholder="搜索物品(中文/英文id)…"></div>'
   +   '<div id="itemList">'+itemRows+'</div>'
   + '</div>'
@@ -1072,7 +1105,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>重新加载游戏</span><button class="pri" id="btnSave">刷新页面</button></div>'
   +   '<div class="row"><span>导出备份(下载文件)</span><button id="btnBackup">导出</button></div>'
   +   '<div class="row"><span>恢复首次改值前的自动备份</span><button id="btnRestore">恢复</button></div>'
-  +   '<p style="color:#8fa0bd;font-size:11px">' + VERSION + ' 守卫模式:改值后游戏落盘也覆盖不掉，自动刷新生效。白屏已查明是双存档冲突+另一标签页死循环,不是图鉴条目搞的,所以图鉴解锁已重新开放(解锁前自动备份)。高级数值表:全部数字字段可直接改。</p>'
+  +   '<p style="color:#8fa0bd;font-size:11px">' + VERSION + ' 守卫模式:改值后游戏落盘也覆盖不掉，自动刷新生效。白屏已查明是双存档冲突+另一标签页死循环,不是图鉴条目搞的,所以图鉴解锁已重新开放(解锁前自动备份)。高级数值表:全部数字字段可直接改,但没有游戏的封顶保护——等级硬上限 100(填超会被钳回),金币/道具超经验线(100 亿/9999)会先弹确认。</p>'
   +   '<div style="margin:6px 0"><input type="text" id="flatSearch" placeholder="搜索字段名，如 money / exp / hp…"></div>'
   +   '<div style="max-height:260px;overflow:auto"><table id="flatTable"><thead><tr><th>字段</th><th>当前值</th><th>改成</th><th></th></tr></thead><tbody></tbody></table></div>'
   + '</div>'
@@ -1089,10 +1122,10 @@ function pctAdvMain(){
   +   '<div class="row"><span>口味范围</span><select id="advTasteScope" style="background:#0d1119;color:#e8eefc;border:1px solid #232b40;border-radius:6px;padding:2px 4px"><option value="team">当前队伍</option><option value="all">全部精灵</option></select></div>'
   +   '<div class="row"><span>刷哪种口味</span><select id="advTasteStat" style="background:#0d1119;color:#e8eefc;border:1px solid #232b40;border-radius:6px;padding:2px 4px"><option value="atk">攻击(辣)</option><option value="def">防御(酸)</option><option value="spa">特攻(干)</option><option value="spd">特防(苦)</option><option value="spe">速度(甜)</option></select></div>'
   +   '<div class="row"><span>目标性格(可选)<br><small style="color:#8fa0bd">选了性格就按性格刷:口味自动跟随性格的上升项;不选就按上面口味刷</small></span><select id="advNature" style="background:#0d1119;color:#e8eefc;border:1px solid #232b40;border-radius:6px;padding:2px 4px"><option value="">不指定(按口味刷)</option></select></div>'
-  +   '<div class="row"><span>每只最多喂</span><span><input type="number" id="advTasteCap" value="30" min="1" max="200" style="width:56px"> 颗</span></div>'
+  +   '<div class="row"><span>每只最多喂<br><small style="color:#8fa0bd">游戏上限:每项口味点数最多 25 点(TASTES.MAX),喂满那项就不再涨;这里填的是每只总颗数上限</small></span><span><input type="number" id="advTasteCap" value="30" min="1" max="200" style="width:56px"> 颗</span></div>'
   +   '<div class="row"><span>自动解锁口味<br><small style="color:#8fa0bd">还没定口味的精灵先用 1 颗彩虹方块解锁(合众商店 150 一颗)</small></span><label class="sw"><input type="checkbox" id="advUnlock" checked><i></i></label></div>'
   +   '<div class="row"><span>达到目标性格就停</span><label class="sw"><input type="checkbox" id="advHitStop" checked><i></i></label></div>'
-  +   '<div class="row"><span>下降项重抽上限(彩虹方块)</span><span><input type="number" id="advReroll" value="3" min="0" max="9" style="width:56px"> 次</span></div>'
+  +   '<div class="row"><span>下降项重抽上限(彩虹方块)<br><small style="color:#8fa0bd">每重抽 1 次耗 1 颗彩虹方块,实际次数受库存限制;游戏本身无硬上限</small></span><span><input type="number" id="advReroll" value="3" min="0" max="9" style="width:56px"> 次</span></div>'
   +   '<div class="row"><span>刷口味</span><span><button class="pri" id="btnTasteRun">开始刷口味</button> <button id="btnAdvStop2">停止</button></span></div>'
   +   '<p style="color:#8fa0bd;font-size:11px">说明:进阶功能不强制离线,云同步照常;升阶/口味的结果会跟着游戏自己的存档走。在线交易/团战拿改过的号用的风险,和其它功能一样自己把握。任务跑起来后日志在下方实时滚动,同一时间只能跑一个。</p>'
   + '</div>'
@@ -1174,6 +1207,15 @@ function pctAdvMain(){
       (function(srcKey, path, input){
         btn.addEventListener('click', function(){
           var v = parseFloat(input.value); if (isNaN(v)) { log('先填数字'); return; }
+          // v1.0.36:手动改值没有游戏的封顶保护,敏感字段先警告(level 是硬上限 100;money/items 超经验线走确认)
+          var last = String(path[path.length-1]);
+          if (last === 'level' && v > 100) {
+            log('⚠ 等级游戏硬上限是 100(MAX_LEVEL),你填了 ' + v + ':游戏会钳回 100 或出异常');
+            var okL = true; try { okL = confirm('等级硬上限是 100,你填了 ' + v + '。游戏大概率钳回 100,也可能出异常。仍要改吗?'); } catch(e){ okL = true; }
+            if (!okL) { log('已取消:等级超过硬上限'); return; }
+          }
+          if (last === 'money' && !warnOverSoft(log, '金币(money)', v, LIMITS.money.soft, LIMITS.money.note)) return;
+          if (path.indexOf('items') >= 0 && !warnOverSoft(log, '道具数量(' + path.join('.') + ')', v, LIMITS.item.soft, LIMITS.item.note)) return;
           ensureBackup();
           guardedApply(function(){
             for (var i=0;i<state.sources.length;i++){
@@ -1249,13 +1291,12 @@ function pctAdvMain(){
       if (!raw) { log('未找到主存档,升级取消'); return; }
       var data = JSON.parse(raw);
       if (!isObj(data) || !Array.isArray(data.mons)) { log('主存档结构异常,升级取消'); return; }
-      var n = 0, patches = [];
-      var pin = function(mon, path){
-        if (isObj(mon) && typeof mon.level === 'number' && mon.level !== 100) { mon.level = 100; n++; patches.push({ path: path, value: 100 }); }
-      };
-      data.mons.forEach(function(m, i){ pin(m, ['mons', i, 'level']); });
-      if (data.pension && Array.isArray(data.pension.mons)) data.pension.mons.forEach(function(pm, i){ if (isObj(pm)) pin(pm.mon, ['pension', 'mons', i, 'mon', 'level']); });
-      if (!n) { log('全队已经是 Lv.100,无需升级'); return; }
+      // v1.0.36:只升出战队伍。旧版遍历整个 data.mons(全地区收藏共用一个数组)+寄养,把电脑里/其他地区的也全升了(用户实机报)。
+      // 名单只认 data.team 的 uid;读不到名单就取消,绝不退回全升。守卫 byKey 补丁只从这份队伍名单生成,重放不会放大范围。
+      var r = levelUpTeamOnData(data);
+      if (!r.teamSize) { log('没读到出战队伍名单(data.team),升级取消——不会全升,刷新页面后再试'); return; }
+      var n = r.n, patches = r.patches;
+      if (!n) { log('出战队伍 ' + r.teamSize + ' 只已经全部 Lv.100,无需升级'); return; }
       var now = Date.now();
       data.updatedAt = now + 120000;
       if (typeof data.lastSaved === 'number') data.lastSaved = now;
@@ -1263,7 +1304,7 @@ function pctAdvMain(){
       installGuard();
       guard.bypass = true;
       try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
-      log('已把 ' + n + ' 只升到 Lv.100 并写回存档,立即刷新生效(只升已有的,新抓的不自动升)。若遇游戏加载失败那是网络问题,点重试即可,等级已经存好。');
+      log('已把出战队伍 ' + n + ' 只升到 Lv.100 并写回存档,立即刷新生效(只升队伍名单,电脑里和其他地区的不动;新抓的不自动升)。若遇游戏加载失败那是网络问题,点重试即可,等级已经存好。');
       setTimeout(function(){ location.reload(); }, 150);
     } catch(e){ log('升级失败:' + ((e && e.message) || e)); }
   });
@@ -1357,7 +1398,12 @@ function pctAdvMain(){
     if (state.toggles.eggShiny) log('蛋闪率改为 ' + state.eggPct + '%:之前在更低概率下没中的蛋,下次落盘时按新概率补掷');
     saveToggles();
   });
-  $('btnCoin').addEventListener('click', function(){ ensureBackup(); guardedApply(function(){ return actAddMoney(parseInt($('amtCoin').value||'0',10), log); }, log, true); });
+  $('btnCoin').addEventListener('click', function(){
+    var amt = parseInt($('amtCoin').value||'0',10);
+    var mf = findMoneyField(); var total = (mf && typeof mf.value === 'number') ? mf.value + amt : amt;
+    if (!warnOverSoft(log, '金币总量', total, LIMITS.money.soft, LIMITS.money.note)) return;
+    ensureBackup(); guardedApply(function(){ return actAddMoney(amt, log); }, log, true);
+  });
   $('btnToken').addEventListener('click', function(){ ensureBackup(); guardedApply(function(){ return actAddToken(parseInt($('amtToken').value||'0',10), log); }, log, true); });
   $('itemSearch').addEventListener('input', function(){
     var q=this.value.toLowerCase();
@@ -1365,8 +1411,12 @@ function pctAdvMain(){
   });
   root.querySelectorAll('[data-add]').forEach(function(b){
     b.addEventListener('click', function(){
-      ensureBackup();
       var id=b.getAttribute('data-add'); var amt=parseInt($('amtItem').value||'999',10);
+      // v1.0.36:道具无游戏硬上限,按经验线 9999/种在执行前警告(现有数量+本次新增一起算)
+      var cur = 0;
+      try { findInventories().forEach(function(inv){ var box = getPath(state.sources[inv.sourceIdx].data, inv.path); if (!box) return; if (inv.type==='object') cur += (box[id]||0); else box.forEach(function(el){ if (String(el.id||el.itemId||el.key||'')===id) cur += (el.count!=null?el.count:(el.qty!=null?el.qty:(el.amount||0))); }); }); } catch(e){}
+      if (!warnOverSoft(log, '道具「'+id+'」数量', cur + amt, LIMITS.item.soft, LIMITS.item.note)) return;
+      ensureBackup();
       guardedApply(function(){ return actAddItem(id, amt, log); }, log, true);
     });
   });
@@ -1420,7 +1470,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 50%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 50%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.36 起:Lv.100 只升出战队伍(电脑/其他地区不碰);金币、道具标了上限,超经验线会先弹确认。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); }, 2000);
   doScan();
