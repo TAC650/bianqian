@@ -1,0 +1,1027 @@
+// ==UserScript==
+// @name         PokeCatch 便签
+// @namespace    muse.pokecatch.trainer
+// @version      1.0.33
+// @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
+// @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
+// @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
+// @match        https://pokecatch-online.app/*
+// @match        https://pokecatch-online.pages.dev/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+/*
+  v1.0.6 变更(2026-11-27,针对用户最新反馈“图鉴只有关都、一键解锁全部地区没用”):
+  - 图鉴两按钮重新启用:白屏真因已查明是“两个存档冲突窗+已在另一标签页打开死循环”,不是仿造 dex 条目搞崩存档,
+    v1.0.5 禁用按钮的前提已收回;解锁前照常自动备份,出问题可退回。
+  - 图鉴诊断扩到全地区:按关都/城都/丰缘/神奥/合众分段计数,并取样 152/157/252/387/494/649 的真实条目,
+    之前只取样关都编号,看不出其它地区的情况。
+  - 百分百捕获改成“智能捕获”:进战斗、要扔球前再开,10 秒后自动关,随机数只在扔球窗口内归零,
+    不再全程归零把野怪全顶成 100 级闪神兽。老“常开”模式已去掉。
+  - 实话:此前实测 dex 表已满 151/151 但图鉴页只认 85/151,说明补条目未必能让图鉴页计数涨;
+    先点诊断看各地区实际条目数,再决定要不要点解锁,别指望一次点亮全图鉴。
+
+  v1.0.2 变更(基于实测失败的定位):
+  - v1.0.1 实测 +10,000 金币未生效:游戏拿着内存里的旧余额高频自动落盘,写回后不到1秒就被覆盖。
+  - 本版改用「守卫改值」:改值后拦截游戏对该存档键的每次写入,把修改以增量/绝对值重新叠加进去,
+    游戏再怎么落盘都覆盖不掉;随即刷新,游戏读到的就是改后的存档。金币按增量叠加(不吃掉期间的战斗收益)。
+  - v1.0.9(读游戏源码包 app.e2eb68ec8c.js 定案):捕获判定在函数 pt 内,是其中唯一的直接随机调用(4次摇晃,每次<概率^0.25)——钩子改为只对调用栈顶为 pt 的随机数返回0,伤害/遇敌不受影响;另守卫常驻金果增益 buffs.capture={key:golden-razz-berry}(×1.5)。无限生命旧实现要求 maxHp 字段而真存档没有、从未触发,改为落盘把所有宝可梦 hp 钉 99999。体力开关删除。
+  - v1.0.10:用 acorn 语法树解析 bundle 定案遇敌生成函数为 As(8444字),其内部恰有6处直接随机调用(道具表权重/梦幻几率/闪光/幻影面具/夜晚入睡/道馆类别),物种与等级走辅助函数不在其中——闪率开关改为只对调用栈顶为 As 的随机数返回0,野怪必闪且遇敌分布不变(用户实测 v1.0.9 的 pt 捕获拦截有效)。v1.0.11:用户实测 As 全归零会连带把 MEW_CHANCE(源码定值 3e-4)判定也放行、每只遇敌变时拉比——改为返回 0.0005,卡在 0.0003 与闪率(图鉴全齐×2+星星果×2=1/512≈0.00195;仅图鉴 1/1024≈0.00098)之间,只放行闪光。v1.0.12:用户要求闪率不要 100%(只只闪会全屏通报)——改回可调百分比:钩子对 As 调用先按设定概率掷一次门,命中才返回 0.0005,实际出闪率≈设定值(默认 10%)。
+  - v1.0.13:用户实测 v1.0.9 的 hp 钉 99999 仍没用——读源码上限公式定案:curHp=min(存档hp, 现算上限 ot),ot=种族HP×等级系数×Da()×(hpMult||1),单钉 hp 必然被钳回正常上限;改为同时钉 hpMult=999(宝可梦自带字段,游戏战斗系统自己也给单位设这个值)并 hp=999999,血池约×999;落盘值须刷新页面才载入内存生效。v1.0.14:用户指出 Lv.100 与无限生命把对手也开了——属实:旧版按形状全存档递归匹配,adv.battle.enemies 对手快照也被钉了 hpMult/hp、点 Lv.100 也会扫到对手;改为只认主存档 mons+寄养 pension 名单,并按指纹(hpMult=999 且 hp=999999)清理已误钉的敌方快照。v1.0.15:开关状态持久化到 localStorage(__pctToggles),刷新自动恢复——此前用户为无限生命刷新页面后闪率/捕获被清零、误以为失效(15:12 验证时闪率开关确为 OFF;恢复后实测野外 8 遇敌 8 异色,机制无恙)。另实测:异色捕获本地无全屏弹窗,曝光面是云端世界墙(WALL,45秒轮询,走 Supabase 云连接;本地/掉线时墙为空、自己的事件也发不出去)。v1.0.16:用户报 Lv.100 按钮没用——根因同最早的金币 bug:actLevelUp 只写一次存档文件,游戏运行中内存是旧等级,下一次自动存档(数秒内)就把文件盖回;13:13 那次生效是恰好中间刷新过。改锁定式:guard.level 开后 patchLevelOnData 在每次落盘把主存档 mons+寄养的 level 钉 100(与 HP 同口径、只限自己),按钮文案随状态切换,状态进 __pctToggles 持久化。v1.0.17(用户拍板):不要一创建就自动升 100,升级由用户自己决定——撤销 Lv.100 锁定,改回手动一键升:guardedApply 的 byKey 值补丁只钉住点击时那批等级路径,新抓的宝可梦是新路径、不受影响;同时守卫改为脚本初始化即安装(赶在游戏捕获原始 setItem 引用之前),堵住此前疑似绕过导致钉不住的竞态。实测定位(15:51-15:56):当前丰缘队伍确实住在主存档 mons 数组尾部(mons.158-168,精简 6 字段格式),游戏每到新地区从头开队、旧地区宝可梦保留在同一数组前面;SAVE_KEY 仍为 gachamon-save-v1(bundle CONFIG 实证),pokecatch-save 系列与 -mine/-top 后缀键为云同步影子键。v1.0.18:16:09 受控实验定案——点旧按钮后守卫写回链太慢(全量扫描+diff 数秒),期间游戏自动存档与云上传把旧等级盖回,且 bundle 实证云同步按 badges/updatedAt 比较存档新旧、旧 updatedAt 的本地修改会被云端旧档压掉;另点击后游戏出现约 3 分钟「游戏加载失败」(网络字样、自行恢复,属网络抖动非存档损坏)。用户提醒第一次成功(13:13)时敌方没被升:核对属实且现行代码同样只碰自己 mons+寄养名单、不碰 adv.battle.enemies(且敌方快照每场战斗重新生成)。改快速通道:点按钮只读主存档新鲜原文→改等级(仅自己名单)→updatedAt 拨快 120 秒→守卫值补丁兜底→150ms 内写回并刷新,复刻第一次成功的「改完即全新加载」条件。v1.0.19:全套回归(2026-11-27 16:31-16:52)查出总根源——patchBuffsOnData 自 v1.0.9 起被调用却从未定义,守卫钩子每次落盘在 stringify 前抛错被 try/catch 吞掉,byKey 增量、HP 钉定、增益钉定全被静默丢弃;只有走 writeBack 直写的功能(金币、Lv.100 快速通道、图鉴)活着,这就是「改好一个坏一个」。本版补回 buff 钉定(金果 golden-razz-berry capture×1.5、星星果 starf-berry shiny×2,until 滚动 8h、剩余<1h 才续),钩子改逐补丁隔离 try/catch。回归实测:闪率 50% 野外 10 遇 7 闪、捕获 10/10;无限生命因钩子 bug 未生效(742/742),本版修;图鉴只剩 173/649(中午曾全解锁,疑被云端旧档覆盖),待重新解锁;道具 +999 点后无可见效果(精灵球不进背包列表),未证实。新增生蛋闪率:源码定案蛋异色由 hatch 时 ao(egg) 决定(蛋有 shiny 字段直接用,否则 an("egg",k) 固定种子 roll 比 eggRate),故守卫在闪率开启时给每颗未定性蛋按面板百分比 roll 一次,中写 shiny=true、未中留 __pct 标记防重 roll。v1.0.20:用户报「闪光又没用了」——18:06-18:13 实测闪率机制无恙(100% 野外 6/6 全闪、共 10 只,钩子计数 104 万+),真问题是闪率行的开关被排版挤坏:该行 label 不在 flex 直属层、label 默认 inline 使 width:38px 失效,开关缩成一条缝,鼠标点不中且看着像关着(用户把百分比填了 100 但开关根本没打开)。修:.sw 加 display:inline-block+vertical-align:middle,三开关同尺寸;页脚/设置页/启动日志的版本号统一走 VERSION 常量(v1.0.19 时页脚漏改、与日志不一致,一并根治)。v1.0.21(2026-11-28 游戏更新适配):新 bundle app.d950db2210.js——SAVE_KEY 不变、MEW_CHANCE 仍 3e-4、果子 id 与 hpMult 公式不变;但①捕获扔球函数 pt 改名 wt(摇晃判定仍是 Math.random<prob^0.25 四连,钩子改认 wt 并兼容 pt);②野外异色改制:不再走 Math.random,改由 d.fixedRoll("wild", nextWild()) < shinyRate×buffMult 固定种子决定(与蛋/化石同制),旧 As 定点调制失效——改在主世界包住 window.Game.fixedRoll:seed==="wild" 时按面板百分比直接返回 0 判闪,其余种子(egg/fossil/geode)原样透传;面板状态行新增「野外闪率种子钩子:已接上/未接上」(data-pct-fr)。蛋异色 ao() 逻辑未变(先读 egg.shiny),存档侧盖章继续有效。v1.0.21 实测无效(2026-11-28 00:35-00:45):面板/钩子/开关都正常、状态行「种子钩子:未接上」、野外 6 遇 0 闪——深挖 bundle 定案:模块命名空间是包内闭包对象(变量 mr),从未挂到 window,window.Game 根本不存在;且 __seal 后 Yi() 把模块函数属性逐个改成不可配置的锁定 getter,setter 只 warn 不赋值——运行期包 fixedRoll 双重无路。v1.0.22 改加载前拦截:注入钩子守住 Node.prototype.appendChild/insertBefore,boot.js 插入 app.*.js 脚本时先扣下,fetch 其源码(CDN 带 Access-Control-Allow-Origin:*、页面无 CSP),把全包唯一的 X.fixedRoll("wild",Y) 调用改写为 ((window.__pctGate&&window.__pctGate())?0:X.fixedRoll("wild",Y)),再以 blob URL 放行;__pctGate 由面板 postMessage 的百分比驱动(用钩子保存的原始 Math.random 掷点,关/0% 时恒 false、原判定原样保留)。化石/晶洞的 fixedRoll 调用不碰。状态行改报「野外闪率补丁:已打上/未打上/准备中」(data-pct-patch,改写命中数恰为 1 才算打上,拉取失败则放行原脚本并报未打上)。本地已验:改写在真 bundle 上命中 1 处、改后整包语法解析通过;实机待用户装后验。v1.0.23(2026-11-28 09:06 用户报百分百捕获没用了):游戏又更新(bundle app.ed6f25e306.js)——捕获扔球函数三度改名 wt→mt(函数 mt,摇晃循环 for(;Ya<4&&Math.random()<Xa;)Ya++ 结构不变),且包尾模块把 Math.random 换成自家包装(ke() 供随机),栈上多一层、认帧名+固定深度的旧钩子双重失效。修法:捕获也改走加载前结构补丁——全包唯一的 for(;X<4&&Math.random()<Y;) 改写为 for(;X<4&&((window.__pctCap&&window.__pctCap())?0:Math.random())<Y;),__pctCap 直读面板捕获开关;状态行分列「捕获补丁」(data-pct-patchcap);栈钩子保留作兜底(扫描 2-5 层帧名 pt/wt/mt)。离线验:当前 bundle 上闪率、捕获两模式各命中 1 处。v1.0.23 神兽捕获已由用户自测通过(2026-11-28 13:54「已经能百分百捕捉神兽了」)。v1.0.24(2026-11-28,用户问孵蛋时间能减少么):源码定案——蛋 hatchAt=laidAt+HATCH_MIN*6e4(HATCH_MIN=240,即 4 小时),可孵判定 lo() 就是 now>=hatchAt,界面倒计时直读存档字段;存档加载时游戏只把 hatchAt 往下钳到 laidAt+240 分钟(改小不回弹),时钟防作弊只处理 laidAt 在未来的情况、只改 hatchAt 不触发。做法两件:①资源页「全部蛋立即孵化」按钮——Lv.100 同款快速通道把现有蛋 hatchAt 改到 now、写回刷新;②「新蛋孵化缩短」开关+分钟数(默认 5)——加载前补丁新增第三处改写:全包 2 处下蛋点 hatchAt:X+CFG.HATCH_MIN*6e4 改为 hatchAt:X+((window.__pctHatch&&window.__pctHatch())||CFG.HATCH_MIN*6e4),__pctHatch 由面板 postMessage 的 hatchMin 驱动(关时返回 null 走原值);状态行加「孵蛋补丁」(data-pct-patchhatch,命中恰 2 处算打上);开关状态进 __pctToggles 持久化。v1.0.24 立即孵化实测无效(2026-11-28 14:05 诊断):面板 v1.0.24、三补丁全「已打上」,培育屋 4 颗蛋全在孵化器(孵化器即 pension.eggs 本身,目标数组没错);点执行后刷新,4 颗蛋倒计时只按真实时间减少、未变可孵。定案:按钮只有一次性直写、没有守卫兜底——刷新载入时云端旧档可抢先(sn/Ln),且诊断期间存在第二个活着的游戏实例(用户在另一标签白银山抓了异色狃拉、与诊断标签共用 localStorage 每 3 秒落盘)会把修改盖回;bundle 里 hatchAt 赋值只有加载钳制与时钟异常平移两处,不存在按 laidAt 重算。v1.0.25 修:按钮点下后武装 guard.hatchNowUntil(10 分钟),守卫每次落盘把所有蛋 hatchAt 压到当前时刻(新增 patchHatchNowOnData 并纳入钩子门控),与 Lv.100 的防覆盖同理;诊断用的多余游戏窗口已由助手关闭。v1.0.25 立即孵化已由用户实测通过(2026-11-28 14:30「快速孵蛋可以了」;中间小插曲:助手每次交付文件同名,用户一度装到下载夹里的 v1.0.24 旧副本,改发带版本号文件名后解决——今后交付一律用带版本号的文件名)。v1.0.26(用户问「能增加孵蛋闪率么」):蛋闪率从野外闪率里独立出来——资源页新增「蛋闪率」开关+百分比(默认 50%),patchEggsOnData 改读 state.eggPct 且不再要求野外闪率开启,守卫门控纳入 eggShiny;__pct 标记语义改为「上次掷骰用的百分比」,把概率调高后,旧蛋(此前低概率没中的)会在落盘时按新概率补掷一次,已带 shiny 的蛋不碰;战斗页野外闪率说明里关于蛋的旧文案已同步改掉。蛋闪率的实机验证仍欠:开 100% 后盖章现有蛋→立即孵化→看是否出闪。v1.0.27(用户问「无限生命改的 hp 几万能交换么」后拍板加):战斗页新增「交换前清理血量」按钮——查证:trade_create 把 mon 对象原样发服务器挂单、客户端不清洗,hpMult/hp 会跟过去;对方游戏血量公式认 hpMult(服务器是否转发/清洗看不到),且挂单公开可见、游戏有 admin_ban/admin_take_mons,风险明确。清理逻辑 cleanHpOnData:只清带 hpMult 的宝可梦(玩家存档里出现 hpMult 即是被钉的),hpMult 与 hp 一并删(hp==null 游戏按满血读),handler 先关无限生命开关防守卫重钉,再快速通道写回刷新。v1.0.27 清理实测无效(2026-11-28 16:12 诊断):点清理刷新后设置页搜 hpMult 仍 88 处=999 一个未少(84 mons+1 pension+3 under.slots;另发现 under.slots[].mons 也有钉副本),急冻鸟卡片 797/797 前后未变(那只本身没被钉、对照无效,计数才是证据)。定案:同 v1.0.24 的病——一次性直写无守卫兜底,刷新载入的云端/内存旧档盖回;且诊断期间宝可梦 543→551 只、新抓的 mons.541-543 也带 999,证明另有活着的游戏实例(用户主玩标签,内存里无限生命开着)在每 3 秒落盘重钉全队。v1.0.28 修:武装 guard.cleanHpUntil(10 分钟)+patchCleanHpOnData 进钩子链(无限生命关着时每次落盘自动清),cleanHpOnData 补扫 under.slots,按钮文案加「只留一个标签、在你玩的标签里点」。v1.0.29(用户要求:无限生命改成打不掉血/无敌,不要血池×999):源码定案——全游戏主战斗引擎只有一个伤害落点 Xt(p,b):p.hp=Math.max(0,curHp(p)-b)(全包 Math.max(0,X.curHp(Y)-Z) 仅 1 处;普通攻击/多目标/反击/状态毒伤/混乱自伤全走它),敌方单位由工厂 ka() 统一带 foe=true、己方没有。改走加载前补丁第四处:.hp=Math.max(0,X.curHp(Y)-Z) 改为伤害项先过 ((__pctInv&&__pctInv()&&!Y.foe)?0:Z);状态行加「无敌补丁」(data-pct-patchinv,命中恰 1)。原「无限生命」开关(tgHp)改语义为无敌:状态走 postMessage 的 inv 字段,guard.hp 钉血永久停用(保持 false),旧 __pctToggles 的 hp:true 恢复时迁移为无敌;已钉的 88 处印记仍用清理按钮清。团战/世界Boss 是另一套伤害行(@1156275 Dt.hp=...,且服务器记账),不在覆盖内。v1.0.29 已由用户在 iPhone Safari(Userscripts App)实测可用(2026-11-29 09:24「可以了」;注意下载到手机的文件名会丢 .user.js 后缀,须在文件 App 里改名补上 Userscripts 才认)。v1.0.30(用户要求):最小化改成向右收掉——点标题栏「—」整块面板隐藏,屏幕右边缘留竖排小标签「◀ 修改器」(高度跟随面板当前 top),点标签恢复;旧的只折叠 pctBody 的行为废弃。v1.0.31(用户要求):①去「修改器」名——@name 改「PokeCatch 便签」、面板标题改「便签」、页脚与小标签同步,截图里看不出是修改器;②新增截图隐藏:标题栏加「隐」按钮,点后将面板与小标签全隐藏,只在屏幕右上角留 38×38、透明度 .03 的热区 #pctGhost,点热区恢复;③修拖动:标题栏 CSS 加 touch-action:none——触屏上没有它时拖动被浏览器当滚动手势吞掉(pointercancel),这就是「可移动没了」的原因(桌面鼠标不受影响)。v1.0.32(用户报团体战不能百分百捕捉):游戏又更新(bundle app.adfde98d5a)——扔球摇晃循环改制,不再调 Math.random(),改调 pt():有 wk 的遇敌走种子随机 Pa(wk,"wildcatch"),其余走游戏自家随机 da;旧捕获补丁模式(Math.random 版)命中 0、全场捕获其实都已失效,只是野外多为重复自动收服/高概率看不出来,团战 boss 概率低(RAID.CATCH)才暴露。团战捕获走的是同一个扔球函数(保底大师球是 pityReady 时传 {prob:1} 的 A 参数),修法:捕获补丁模式改为 for(;X<4&&FN()<Y;) 的通用形(掐住 FN() 调用本身,种子/普通随机都覆盖),旧 Math.random 形作 fallback(nCap===0 时才试)。v1.0.33:接入自动更新——脚本托管到 GitHub 仓库 TAC650/bianqian(公开仓,raw 直链),头部加 @updateURL/@downloadURL,油猴按其更新设置自动检查并装新版(设置在面板 localStorage、不随脚本更新丢失);今后发新版须同步推送该仓库。iOS 的 Userscripts App 不支持 @updateURL 自动更新,手机仍手动换文件。
+
+  说明(重要):
+  - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
+  - "百分百捕获"为实验功能:临时改写 Math.random,会连带影响遇敌等随机判定,不用时请关闭。
+  - 用修改后的存档去同步云存档/排行榜/交换/团体战,可能被服务端拒绝或封号,风险自担。建议只玩本地。
+*/
+(function () {
+  'use strict';
+  if (window.__pcTrainer) { window.__pcTrainer.show(); return; }
+
+  var KNOWN_ITEMS = [
+    ['poke-ball','精灵球'],['great-ball','超级球'],['ultra-ball','高级球'],['master-ball','大师球'],
+    ['heal-ball','治愈球'],['net-ball','捕网球'],['dive-ball','潜水球'],['luxury-ball','豪华球'],
+    ['oran-berry','橙橙果'],['berry-oran','橙橙果(旧id)'],['pinap-berry','凰梨果'],['lansat-berry','兰萨果'],
+    ['nanab-berry','蕉香果'],['razz-berry','蔓莓果'],['sitrus-berry','文柚果'],
+    ['exp-candy-s','经验糖果S'],['exp-candy-m','经验糖果M'],['exp-candy-l','经验糖果L'],['exp-candy-xl','经验糖果XL'],
+    ['rare-candy','神奇糖果'],['point-card','对战点数卡'],
+    ['root-fossil','根状化石'],['claw-fossil','爪子化石'],['helix-fossil','甲壳化石'],['dome-fossil','圆顶化石'],
+    ['fire-stone','火之石'],['thunder-stone','雷之石'],['water-stone','水之石'],['leaf-stone','叶之石'],
+    ['moon-stone','月之石'],['sun-stone','日之石'],['dragon-scale','龙之鳞片'],['link-cable','连接线'],
+    ['auroraticket','极光船票'],['aurora-ticket','极光船票(带横杠)']
+  ];
+  var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
+
+  var VERSION = '1.0.33';
+  var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 50, origRandom: Math.random };
+
+  // v1.0.4:随机数钩子必须运行在游戏页面本体里(油猴脚本在隔离环境里改 Math.random 游戏看不见)。
+  // 做法:往页面注入一段主世界脚本,面板用 postMessage 把开关状态发给它。
+  function injectPageHook(){
+    try {
+      var code = '(function(){'
+      + 'if (window.__pctHook) return; window.__pctHook = true;'
+      + 'var orig = Math.random; var cap = false; var shiny = 0; var hatchMin = 0; var inv = false; var calls = 0;'
+      + 'var sampleUntil = 0; var sampleCounts = {}; var sampleTotal = 0;'
+      + 'function publishSample(){'
+      + '  var keys = Object.keys(sampleCounts).sort(function(a,b){ return sampleCounts[b]-sampleCounts[a]; });'
+      + '  var txt = keys.map(function(k){ return k + " = " + sampleCounts[k]; }).join("\\n");'
+      + '  var el = document.getElementById("pctSampleOut");'
+      + '  if (!el) { el = document.createElement("pre"); el.id = "pctSampleOut"; el.style.display = "none"; document.documentElement.appendChild(el); }'
+      + '  el.textContent = txt;'
+      + '}'
+      + 'try { document.documentElement.setAttribute("data-pct-hook", "1"); } catch(e){}'
+      + 'window.addEventListener("message", function(e){'
+      + '  var d = e.data; if (!d) return;'
+      + '  if (d.__pctRandom){ cap = !!d.__pctRandom.capture; shiny = +d.__pctRandom.shinyPct || 0; hatchMin = +d.__pctRandom.hatchMin || 0; inv = !!d.__pctRandom.inv; }'
+      + '  if (d.__pctSample){ sampleUntil = Date.now() + (d.__pctSample.ms || 8000); sampleCounts = {}; sampleTotal = 0; }'
+      + '});'
+      + 'window.__pctGate = function(){ try { return shiny > 0 && (orig() * 100 < shiny); } catch(e){ return false; } };'
+      + 'window.__pctCap = function(){ return cap; };'
+      + 'window.__pctHatch = function(){ try { return hatchMin > 0 ? hatchMin * 60000 : null; } catch(e){ return null; } };'
+      + 'window.__pctInv = function(){ return inv; };'
+      + 'var patchUrl = null; var patchBlob = null; var patchState = "wait";'
+      + 'function setPatchAttr(v){ try { document.documentElement.setAttribute("data-pct-patch", v); } catch(e){} }'
+      + 'function startPatch(url){'
+      + '  if (patchUrl === url || patchState === "ok") return; patchUrl = url;'
+      + '  fetch(url).then(function(r){ return r.text(); }).then(function(txt){'
+      + '    var nShiny = 0; var nCap = 0; var nHatch = 0; var nInv = 0;'
+      + '    var out = txt.replace(/([\\w$]+)\\.fixedRoll\\("wild",([\\w$]+)\\)/g, function(m, o, a){ nShiny++; return "((window.__pctGate&&window.__pctGate())?0:" + o + ".fixedRoll(\\"wild\\"," + a + "))"; });'
+      + '    out = out.replace(/for\\(;([\\w$]+)<4&&([\\w$]+)\\(\\)<([\\w$]+);\\)/g, function(m, v, fn, p){ nCap++; return "for(;" + v + "<4&&((window.__pctCap&&window.__pctCap())?0:" + fn + "())<" + p + ";)"; });'
+      + '    if (nCap === 0) out = out.replace(/for\\(;([\\w$]+)<4&&Math\\.random\\(\\)<([\\w$]+);\\)/g, function(m, v, p){ nCap++; return "for(;" + v + "<4&&((window.__pctCap&&window.__pctCap())?0:Math.random())<" + p + ";)"; });'
+      + '    out = out.replace(/hatchAt:([\\w$]+)\\+([\\w$]+)\\.HATCH_MIN\\*6e4/g, function(m, t, cfg){ nHatch++; return "hatchAt:" + t + "+((window.__pctHatch&&window.__pctHatch())||" + cfg + ".HATCH_MIN*6e4)"; });'
+      + '    out = out.replace(/(\\.hp=Math\\.max\\(0,)([\\w$]+)\\.curHp\\(([\\w$]+)\\)-([\\w$]+)\\)/g, function(m, pre, o, u, dmg){ nInv++; return pre + o + ".curHp(" + u + ")-((window.__pctInv&&window.__pctInv()&&!" + u + ".foe)?0:" + dmg + "))"; });'
+      + '    setPatchAttr(nShiny === 1 ? "1" : "0");'
+      + '    try { document.documentElement.setAttribute("data-pct-patchcap", nCap === 1 ? "1" : "0"); } catch(e){}'
+      + '    try { document.documentElement.setAttribute("data-pct-patchhatch", nHatch === 2 ? "1" : "0"); } catch(e){}'
+      + '    try { document.documentElement.setAttribute("data-pct-patchinv", nInv === 1 ? "1" : "0"); } catch(e){}'
+      + '    patchBlob = URL.createObjectURL(new Blob([out], { type: "text/javascript" })); patchState = "ok";'
+      + '  }).catch(function(){ patchState = "fail"; setPatchAttr("0"); try { document.documentElement.setAttribute("data-pct-patchcap", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchhatch", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchinv", "0"); } catch(e){} });'
+      + '}'
+      + 'function isBundleScript(node){ return !!(node && node.tagName === "SCRIPT" && node.src && /\\/app\\.[a-z0-9]+\\.js(\\?|#|$)/i.test(node.src) && !node.__pctDone); }'
+      + 'try {'
+      + '  var mo = new MutationObserver(function(muts){'
+      + '    for (var i = 0; i < muts.length; i++) { var ns = muts[i].addedNodes; for (var j = 0; j < ns.length; j++) { var nd = ns[j]; if (nd && nd.tagName === "LINK" && /\\/app\\.[a-z0-9]+\\.js/i.test(nd.href || "")) startPatch(nd.href); } }'
+      + '  });'
+      + '  mo.observe(document.documentElement, { childList: true, subtree: true });'
+      + '  setTimeout(function(){ try { mo.disconnect(); } catch(e){} }, 90000);'
+      + '} catch(e){}'
+      + 'var origAppend = Node.prototype.appendChild;'
+      + 'var origInsert = Node.prototype.insertBefore;'
+      + 'function holdScript(node, parent, insertFn, ref){'
+      + '  node.__pctDone = true;'
+      + '  startPatch(node.src);'
+      + '  var tries = 0;'
+      + '  var iv = setInterval(function(){'
+      + '    tries++;'
+      + '    if (patchState === "ok" && patchBlob) { clearInterval(iv); try { node.src = patchBlob; } catch(e){} insertFn.call(parent, node, ref); }'
+      + '    else if (patchState === "fail" || tries > 120) { clearInterval(iv); insertFn.call(parent, node, ref); }'
+      + '  }, 100);'
+      + '  return node;'
+      + '}'
+      + 'Node.prototype.appendChild = function(node){ if (isBundleScript(node)) return holdScript(node, this, origAppend, undefined); return origAppend.call(this, node); };'
+      + 'Node.prototype.insertBefore = function(node, ref){ if (isBundleScript(node)) return holdScript(node, this, origInsert, ref); return origInsert.call(this, node, ref); };'
+      + 'Math.random = function(){'
+      + '  calls++;'
+      + '  if (calls % 20 === 0) { try { document.documentElement.setAttribute("data-pct-randcalls", String(calls)); } catch(e){} }'
+      + '  if (sampleTotal < 1200 && Date.now() < sampleUntil && calls % 137 === 0) {'
+      + '    sampleTotal++;'
+      + '    try { var lines = (new Error().stack || "").split("\\n"); function nm(i){ var L = lines[i] || ""; var mm = L.match(/at\\s+([^\\s(]+)/); return mm ? mm[1] : "?"; } var key = nm(2) + " <- " + nm(3); sampleCounts[key] = (sampleCounts[key] || 0) + 1; if (sampleTotal % 40 === 0) publishSample(); } catch(e){}'
+      + '  }'
+      + '  if (cap) {'
+      + '    try { var st = (new Error().stack || "").split("\\n");'
+      + '      for (var li = 2; li <= 5 && li < st.length; li++) { var mm2 = (st[li] || "").match(/at\\s+([^\\s(]+)/); var short = mm2 ? mm2[1].split(".").pop() : ""; if (short === "wt" || short === "pt" || short === "mt") return 0; }'
+      + '    } catch(e){}'
+      + '  }'
+      + '  return orig();'
+      + '};'
+      + '})();';
+      var el = document.createElement('script');
+      el.textContent = code;
+      (document.documentElement || document.head || document.body).appendChild(el);
+      el.remove();
+    } catch(e){}
+  }
+  function hookStatusText(){
+    var el = document.documentElement;
+    var inj = el.getAttribute && el.getAttribute('data-pct-hook') === '1';
+    var calls = el.getAttribute && el.getAttribute('data-pct-randcalls');
+    if (!inj) return '页面钩子:未注入(注入失败)';
+    var p = el.getAttribute && el.getAttribute('data-pct-patch');
+    var pc = el.getAttribute && el.getAttribute('data-pct-patchcap');
+    var ph = el.getAttribute && el.getAttribute('data-pct-patchhatch');
+    var pi = el.getAttribute && el.getAttribute('data-pct-patchinv');
+    return '页面钩子:已注入 · 游戏已调用随机数 ' + (calls || '0') + '+ 次 · 野外闪率补丁:' + (p === '1' ? '已打上' : (p === '0' ? '未打上' : '准备中')) + ' · 捕获补丁:' + (pc === '1' ? '已打上' : (pc === '0' ? '未打上' : '准备中')) + ' · 孵蛋补丁:' + (ph === '1' ? '已打上' : (ph === '0' ? '未打上' : '准备中')) + ' · 无敌补丁:' + (pi === '1' ? '已打上' : (pi === '0' ? '未打上' : '准备中'));
+  }
+  function saveToggles(){ try { localStorage.setItem('__pctToggles', JSON.stringify({ hp: state.toggles.hp, inv: state.toggles.inv, capture: state.toggles.capture, shiny: state.toggles.shiny, shinyPct: state.shinyPct, hatch: state.toggles.hatch, hatchMin: state.hatchMin, eggShiny: state.toggles.eggShiny, eggPct: state.eggPct })); } catch(e){} }
+  function loadToggles(){ try { var t = JSON.parse(localStorage.getItem('__pctToggles') || 'null'); return (t && typeof t === 'object') ? t : null; } catch(e){ return null; } }
+  function sendRandomState(){
+    try { window.postMessage({ __pctRandom: { capture: state.toggles.capture, shinyPct: state.toggles.shiny ? state.shinyPct : 0, hatchMin: state.toggles.hatch ? state.hatchMin : 0, inv: !!state.toggles.inv } }, '*'); } catch(e){}
+  }
+  injectPageHook();
+
+  // ---------- 工具 ----------
+  function isObj(v){ return v && typeof v==='object'; }
+  function getPath(obj, path){ var o=obj; for(var i=0;i<path.length;i++){ if(o==null) return undefined; o=o[path[i]]; } return o; }
+  function setPath(obj, path, val){
+    var o=obj;
+    for(var i=0;i<path.length-1;i++){ if(o[path[i]]==null){ o[path[i]] = (typeof path[i+1]==='number')?[]:{}; } o=o[path[i]]; }
+    o[path[path.length-1]]=val; return true;
+  }
+  function clone(v){ try{ return JSON.parse(JSON.stringify(v)); }catch(e){ return v; } }
+  function walk(node, path, srcIdx, out){
+    if (Array.isArray(node)) { for (var i=0;i<node.length;i++) walk(node[i], path.concat(i), srcIdx, out); }
+    else if (isObj(node)) { var keys=Object.keys(node); for (var j=0;j<keys.length;j++) walk(node[keys[j]], path.concat(keys[j]), srcIdx, out); }
+    else if (typeof node==='number' && isFinite(node)) { out.push({ sourceIdx: srcIdx, path: path.slice(), key: String(path[path.length-1]||''), value: node }); }
+  }
+  function diffLeaves(before, after, path, out){
+    if (isObj(before) && isObj(after)) {
+      var seen={}; Object.keys(before).forEach(function(k){seen[k]=1;}); Object.keys(after).forEach(function(k){seen[k]=1;});
+      Object.keys(seen).forEach(function(k){ diffLeaves(before[k], after[k], path.concat(Array.isArray(after)?parseInt(k,10):k), out); });
+    } else if (JSON.stringify(before)!==JSON.stringify(after)) {
+      out.push({ path: path.slice(), value: clone(after) });
+    }
+  }
+
+  // ---------- 存档扫描 ----------
+  function scanSyncStorage(store, kind){
+    var found = [];
+    for (var i=0;i<store.length;i++){
+      var k = store.key(i); if(!k || k==='__pcTrainer_autoBackup' || k==='__pctToggles') continue;
+      var raw = store.getItem(k); var data=null, isJson=false;
+      try { var p = JSON.parse(raw); if (isObj(p)) { data=p; isJson=true; } } catch(e){}
+      if (isJson) found.push({ kind:kind, key:k, raw:raw, data:data, isJson:true });
+    }
+    return found;
+  }
+  function scanIDB(){
+    return new Promise(function(resolve){
+      if (!indexedDB.databases) { resolve([]); return; }
+      indexedDB.databases().then(function(dbs){
+        var all = [], pending = dbs.length;
+        if (!pending) { resolve([]); return; }
+        dbs.forEach(function(info){
+          try {
+            var req = indexedDB.open(info.name);
+            req.onsuccess = function(){
+              var db = req.result; var stores = Array.prototype.slice.call(db.objectStoreNames);
+              var sPending = stores.length; if(!sPending){ db.close(); if(--pending===0) resolve(all); return; }
+              stores.forEach(function(sn){
+                try {
+                  var tx = db.transaction(sn,'readonly'); var os = tx.objectStore(sn);
+                  var gk = os.getAllKeys(), gv = os.getAll();
+                  var keys=null, vals=null;
+                  gk.onsuccess=function(){ keys=gk.result; if(vals) done(); };
+                  gv.onsuccess=function(){ vals=gv.result; if(keys) done(); };
+                  gk.onerror=gv.onerror=function(){ if(--sPending===0){ db.close(); if(--pending===0) resolve(all); } };
+                  function done(){
+                    for (var i=0;i<vals.length;i++){
+                      if (isObj(vals[i])) all.push({ kind:'idb', key: info.name+'/'+sn+'/'+String(keys[i]), db: info.name, store: sn, idbKey: keys[i], data: clone(vals[i]), isJson:true });
+                    }
+                    if(--sPending===0){ db.close(); if(--pending===0) resolve(all); }
+                  }
+                } catch(e){ if(--sPending===0){ db.close(); if(--pending===0) resolve(all); } }
+              });
+            };
+            req.onerror = function(){ if(--pending===0) resolve(all); };
+          } catch(e){ if(--pending===0) resolve(all); }
+        });
+      }).catch(function(){ resolve([]); });
+    });
+  }
+  function rescan(){
+    return scanIDB().then(function(idbSources){
+      state.sources = scanSyncStorage(localStorage,'local')
+        .concat(scanSyncStorage(sessionStorage,'session'))
+        .concat(idbSources);
+      state.flat = [];
+      state.sources.forEach(function(s, idx){ walk(s.data, [], idx, state.flat); });
+      return state.sources.length;
+    });
+  }
+
+  // ---------- 守卫:拦截游戏落盘,重新叠加修改 ----------
+  var guard = { installed:false, byKey:{}, hp:false, stamina:false, buffCap:false, buffShiny:false, hatchNowUntil:0, cleanHpUntil:0, bypass:false, origSetItem: Storage.prototype.setItem };
+  function patchHpOnData(data){
+    var changed = false;
+    if (!isObj(data)) return false;
+    // 只处理主存档,且只钉【自己的】宝可梦(mons + 寄养),绝不碰 adv.battle.enemies 等对手数据
+    if (Array.isArray(data.mons) && isObj(data.dex)) {
+      if (guard.hp) {
+        var pin = function(mon){
+          if (isObj(mon) && typeof mon.hp === 'number') {
+            if (mon.hpMult !== 999) { mon.hpMult = 999; changed = true; }
+            if (mon.hp !== 999999) { mon.hp = 999999; changed = true; }
+          }
+        };
+        data.mons.forEach(pin);
+        if (data.pension && Array.isArray(data.pension.mons)) data.pension.mons.forEach(function(pm){ if (isObj(pm)) pin(pm.mon); });
+      }
+      // 清理旧版误钉的敌方快照(指纹:hpMult=999 且 hp=999999 同时成立,只可能是旧补丁干的)
+      if (data.adv && data.adv.battle && Array.isArray(data.adv.battle.enemies)) {
+        data.adv.battle.enemies.forEach(function(e){
+          if (isObj(e) && e.hpMult === 999 && e.hp === 999999) { delete e.hpMult; changed = true; }
+        });
+      }
+    }
+    return changed;
+  }
+  function cleanHpOnData(data){
+    // 交换前清理:只清【带 hpMult 的】宝可梦——玩家存档里的宝可梦正常没有 hpMult,出现即是无限生命钉的(游戏只给战斗中的敌方单位临时设,不落进 mons)。
+    // hpMult 与 hp 一并删:游戏读 hp==null 即满血(va() 原生分支),删后血量按正常公式显示满血,交易数据里不留几十万的异常值,也不留缺字段以外的痕迹。
+    // v1.0.28:多扫一处 under.slots[].mons(2026-11-28 实测该结构里也有被钉的副本)。
+    if (!isObj(data) || !Array.isArray(data.mons) || !isObj(data.dex)) return 0;
+    var n = 0;
+    var clean = function(mon){
+      if (isObj(mon) && mon.hpMult != null) { delete mon.hpMult; delete mon.hp; n++; }
+    };
+    data.mons.forEach(clean);
+    if (data.pension && Array.isArray(data.pension.mons)) data.pension.mons.forEach(function(pm){ if (isObj(pm)) clean(pm.mon); });
+    if (isObj(data.under) && Array.isArray(data.under.slots)) data.under.slots.forEach(function(sl){ if (isObj(sl) && Array.isArray(sl.mons)) sl.mons.forEach(clean); });
+    return n;
+  }
+  function patchCleanHpOnData(data){
+    // 清理的守卫版(v1.0.28):按钮点下后 10 分钟内、且无限生命开关关着时,本标签每次落盘都自动清一遍 hpMult/hp。
+    // 没有这一层时(v1.0.27 实测无效):一次性直写会被刷新时载入的云端/内存旧档盖回;若另一个游戏标签里的无限生命还开着,它每 3 秒落盘还会把全队重新钉上(实测新抓的宝可梦也被钉,就是这个来源)。
+    if (!guard.cleanHpUntil || Date.now() > guard.cleanHpUntil) return false;
+    if (state.toggles.hp) return false;
+    return cleanHpOnData(data) > 0;
+  }
+  function patchBuffsOnData(data){
+    // v1.0.19 补回:此函数自 v1.0.9 起被调用却从未定义,守卫钩子每次落盘都在 JSON.stringify 前抛错被吞,
+    // byKey/HP/增益补丁全被静默丢弃(靠 writeBack 直写的金币与 Lv.100 快速通道不受影响——这就是"改好一个坏一个"的总根源)
+    if (!isObj(data) || !Array.isArray(data.mons) || !isObj(data.dex)) return false;
+    var changed = false;
+    var now = Date.now();
+    var topUp = function(family, berry){
+      var b = isObj(data.buffs) ? data.buffs[family] : null;
+      if (!b || b.key !== berry || !(b.until > now + 60*60*1000)) {
+        if (!isObj(data.buffs)) data.buffs = {};
+        data.buffs[family] = { key: berry, until: now + 8*60*60*1000 };
+        changed = true;
+      }
+    };
+    if (guard.buffCap) topUp('capture', 'golden-razz-berry');
+    if (guard.buffShiny) topUp('shiny', 'starf-berry');
+    return changed;
+  }
+  function patchEggsOnData(data){
+    // 蛋闪率(v1.0.26 改独立控制,不再跟野外闪率共用百分比):蛋的异色在孵化时由游戏 ao(egg) 决定——蛋上有 shiny 字段就直接用,没有才走固定种子 roll(改不了)。
+    // 蛋闪率开启时,守卫在落盘时给每颗还没定性的蛋按蛋闪率 roll:中了写 shiny=true;
+    // 没中把 __pct 记为【本次用的百分比】(不写 shiny=false,保留游戏自带的小概率异色);
+    // 之后把蛋闪率调得比 __pct 更高时,这颗蛋会按新概率再掷一次——低概率下没中的蛋,调高后有补掷机会。
+    // (v1.0.19~v1.0.25 的旧标记 __pct=1 按「在 1% 掷过」处理,新概率 >1% 即补掷。)
+    if (!state.toggles.eggShiny) return false;
+    var pct = Math.min(100, Math.max(0, state.eggPct || 0));
+    if (!(pct > 0)) return false;
+    if (!isObj(data) || !isObj(data.pension) || !Array.isArray(data.pension.eggs)) return false;
+    var changed = false;
+    data.pension.eggs.forEach(function(egg){
+      if (!isObj(egg) || ('shiny' in egg)) return;
+      var rolledAt = (typeof egg.__pct === 'number') ? egg.__pct : 0;
+      if (rolledAt >= pct) return;
+      egg.__pct = pct; changed = true;
+      if (Math.random() * 100 < pct) egg.shiny = true;
+    });
+    return changed;
+  }
+  function patchHatchNowOnData(data){
+    // 「全部蛋立即孵化」的防覆盖钉子:按钮点下后的 10 分钟内,本标签每次落盘都把所有蛋的 hatchAt 压到当前时刻。
+    // v1.0.24 的按钮只有一次性直写:刷新时若云端旧档抢先被游戏读进内存(或另一个游戏标签在同时落盘),旧倒计时就把修改盖回——这正是 Lv.100 当年要加守卫兜底的原因,孵蛋按钮漏了这一层。
+    if (!guard.hatchNowUntil || Date.now() > guard.hatchNowUntil) return false;
+    if (!isObj(data) || !isObj(data.pension) || !Array.isArray(data.pension.eggs)) return false;
+    var now = Date.now(), changed = false;
+    data.pension.eggs.forEach(function(eg){
+      if (isObj(eg) && typeof eg.hatchAt === 'number' && eg.hatchAt > now) { eg.hatchAt = now; changed = true; }
+    });
+    return changed;
+  }
+  function installGuard(){
+    if (guard.installed) return; guard.installed = true;
+    // v1.0.17:守卫在脚本初始化即装(见下方 installGuard() 立即调用),赶在游戏代码捕获原始 setItem 之前,杜绝绕过
+    Storage.prototype.setItem = function(k, v){
+      if (!guard.bypass && this===localStorage && typeof v==='string' && (guard.byKey[k] || guard.hp || guard.stamina || guard.buffCap || guard.buffShiny || state.toggles.eggShiny || (guard.hatchNowUntil && Date.now() < guard.hatchNowUntil) || (guard.cleanHpUntil && Date.now() < guard.cleanHpUntil))) {
+        try {
+          var data = JSON.parse(v);
+          if (isObj(data)) {
+            var patches = guard.byKey[k] || [];
+            patches.forEach(function(p){
+              if (p.delta!=null) { var cur=getPath(data,p.path); if (typeof cur==='number') setPath(data, p.path, cur + p.delta); }
+              else setPath(data, p.path, clone(p.value));
+            });
+            try { patchHpOnData(data); } catch(e){}
+            try { patchBuffsOnData(data); } catch(e){}
+            try { patchEggsOnData(data); } catch(e){}
+            try { patchHatchNowOnData(data); } catch(e){}
+            try { patchCleanHpOnData(data); } catch(e){}
+            v = JSON.stringify(data);
+          }
+        } catch(e){}
+      }
+      return guard.origSetItem.call(this, k, v);
+    };
+  }
+  installGuard();
+  function writeBack(src){
+    return new Promise(function(resolve){
+      try {
+        if (src.kind==='local') { guard.bypass=true; try{ localStorage.setItem(src.key, JSON.stringify(src.data)); } finally { guard.bypass=false; } resolve(true); }
+        else if (src.kind==='session') { sessionStorage.setItem(src.key, JSON.stringify(src.data)); resolve(true); }
+        else if (src.kind==='idb') {
+          var req = indexedDB.open(src.db);
+          req.onsuccess = function(){
+            var db = req.result;
+            var tx = db.transaction(src.store,'readwrite'); var os = tx.objectStore(src.store);
+            try { if (os.keyPath) os.put(src.data); else os.put(src.data, src.idbKey); } catch(e){}
+            tx.oncomplete = function(){ db.close(); resolve(true); };
+            tx.onerror = function(){ db.close(); resolve(false); };
+          };
+          req.onerror = function(){ resolve(false); };
+        }
+      } catch(e){ resolve(false); }
+    });
+  }
+
+  // 守卫改值:扫描 -> 快照 -> fn改 -> diff出补丁 -> 装守卫 -> 写回 -> 刷新
+  function guardedApply(fn, log, reload){
+    return rescan().then(function(){
+      var before = state.sources.map(function(s){ return clone(s.data); });
+      var moneyPaths = state.sources.map(function(s, i){
+        var f = findMoneyFieldIn(i); return f ? f.path.join('.') : null;
+      });
+      var touched = fn() || [];
+      if (!touched.length) return false;
+      var uniq = []; touched.forEach(function(i){ if(uniq.indexOf(i)<0) uniq.push(i); });
+      uniq.forEach(function(i){
+        var src = state.sources[i];
+        if (src.kind!=='local') return;
+        var diffs = []; diffLeaves(before[i], src.data, [], diffs);
+        var patches = diffs.map(function(d){
+          if (moneyPaths[i] && d.path.join('.')===moneyPaths[i]) {
+            var b = getPath(before[i], d.path), a = getPath(src.data, d.path);
+            if (typeof b==='number' && typeof a==='number') return { path: d.path, delta: a-b };
+          }
+          return { path: d.path, value: d.value };
+        });
+        if (patches.length) guard.byKey[src.key] = (guard.byKey[src.key]||[]).concat(patches);
+      });
+      installGuard();
+      return Promise.all(uniq.map(function(i){ return writeBack(state.sources[i]); })).then(function(){
+        log('已写回并开启守卫(游戏落盘覆盖不掉)，'+(reload?'正在刷新生效…':''));
+        if (reload) setTimeout(function(){ location.reload(); }, 1000);
+        return true;
+      });
+    });
+  }
+
+  // ---------- 特征识别 ----------
+  function findMoneyFieldIn(srcIdx){
+    var exact=null, loose=null;
+    state.flat.forEach(function(f){
+      if (f.sourceIdx!==srcIdx || f.key!=='money') return;
+      var p = f.path.join('.');
+      if (/stats|buffs|adv\.|earnSince|coinSince/.test(p)) return;
+      if (f.path.length===1) exact = f;
+      else if (!loose || f.value>loose.value) loose = f;
+    });
+    return exact || loose;
+  }
+  function findMoneyField(){
+    var best=null;
+    state.sources.forEach(function(s, i){ var f = findMoneyFieldIn(i); if (f && (!best || f.path.length<best.path.length)) best=f; });
+    return best;
+  }
+  function findTokenField(){
+    var pats = [/^tokens?$/i, /^jetons?$/i, /token/i, /jeton/i, /^credits?$/i, /^gems?$/i];
+    var best=null, bestScore=-1;
+    state.flat.forEach(function(f){
+      var p=f.path.join('.');
+      if (/stats|buffs|adv\.|earnSince|coinSince/.test(p)) return;
+      for (var i=0;i<pats.length;i++){
+        if (pats[i].test(f.key)) { var s=100-i*15-f.path.length; if(s>bestScore){bestScore=s;best=f;} break; }
+      }
+    });
+    return best;
+  }
+  function findInventories(){
+    var invs = [];
+    state.sources.forEach(function(s, idx){
+      (function rec(node, path){
+        if (Array.isArray(node)) {
+          var hit = node.filter(function(el){ return isObj(el) && ITEM_IDS.indexOf(String(el.id||el.itemId||el.key||''))>=0 && (typeof (el.count!=null?el.count:(el.qty!=null?el.qty:el.amount))==='number'); }).length;
+          if (hit>=2) invs.push({ sourceIdx: idx, path: path, type:'array' });
+          node.forEach(function(el,i){ rec(el, path.concat(i)); });
+        } else if (isObj(node)) {
+          var keys = Object.keys(node);
+          var hit2 = keys.filter(function(k){ return ITEM_IDS.indexOf(k)>=0 && typeof node[k]==='number'; }).length;
+          if (hit2>=2) invs.push({ sourceIdx: idx, path: path, type:'object' });
+          keys.forEach(function(k){ rec(node[k], path.concat(k)); });
+        }
+      })(s.data, []);
+    });
+    return invs;
+  }
+  function findPokemonObjects(){
+    // 只认主存档(有 mons 数组+dex 表)里【自己的】宝可梦:mons 全体 + 寄养的 pension.mons[].mon
+    // 旧版全存档递归扫描会连 adv.battle.enemies(对手快照)、NPC/交易里的宝可梦一起命中,已废弃
+    var list = [];
+    state.sources.forEach(function(s, idx){
+      if (!s.data || !Array.isArray(s.data.mons) || !isObj(s.data.dex)) return;
+      s.data.mons.forEach(function(m, i){ if (isObj(m)) list.push({ sourceIdx: idx, path: ['mons', i] }); });
+      if (s.data.pension && Array.isArray(s.data.pension.mons)) s.data.pension.mons.forEach(function(pm, i){ if (isObj(pm) && isObj(pm.mon)) list.push({ sourceIdx: idx, path: ['pension', 'mons', i, 'mon'] }); });
+    });
+    return list;
+  }
+
+  function dexDiagText(){
+    var lines = [];
+    state.sources.forEach(function(s, i){
+      lines.push('SOURCE '+i+' ['+s.kind+'] key='+s.key);
+      lines.push('  topKeys: '+Object.keys(s.data).join(', '));
+    });
+    var dexSrcs = findDexSources();
+    lines.push('dex sources: '+(dexSrcs.length? dexSrcs.join(',') : 'none'));
+    dexSrcs.forEach(function(idx){
+      var dex = state.sources[idx].data.dex;
+      var ids = Object.keys(dex).filter(function(k){return /^\d+$/.test(k);});
+      lines.push('dex@source'+idx+': '+ids.length+' ids');
+      [1,2,16,29,36,150,151,152,157,252,386,387,493,494,649].forEach(function(id){
+        if (dex[id]!=null) lines.push('  dex.'+id+' = '+JSON.stringify(dex[id]));
+      });
+      [[1,151,'kanto'],[152,251,'johto'],[252,386,'hoenn'],[387,493,'sinnoh'],[494,649,'unova']].forEach(function(r){
+        var c = ids.filter(function(k){ var n=+k; return n>=r[0] && n<=r[1]; }).length;
+        lines.push('  region '+r[2]+' '+r[0]+'-'+r[1]+': '+c+' 条');
+      });
+    });
+    // v2:主存档(gachamon-save-v1)专项:各地区计数 + mons 结构 + stats/adv/road 子表
+    var main = null;
+    state.sources.forEach(function(s){ if (s.key === 'gachamon-save-v1') main = s.data; });
+    if (main) {
+      var RANGES = [[1,151,'kanto'],[152,251,'johto'],[252,386,'hoenn'],[387,493,'sinnoh'],[494,649,'unova']];
+      function countByRange(obj){
+        if (!obj) return 'none';
+        return RANGES.map(function(r){
+          var n = 0;
+          for (var id = r[0]; id <= r[1]; id++) if (obj[id] != null) n++;
+          return r[2] + '=' + n;
+        }).join(' ');
+      }
+      lines.push('MAIN gachamon-save-v1:');
+      lines.push('  dex byRegion: ' + countByRange(main.dex));
+      lines.push('  seen byRegion: ' + countByRange(main.seen));
+      lines.push('  seenShiny byRegion: ' + countByRange(main.seenShiny));
+      if (main.seenShiny) lines.push('  seenShiny ids: ' + Object.keys(main.seenShiny).join(','));
+      if (Array.isArray(main.mons)) {
+        var sp = {};
+        main.mons.forEach(function(m){ if (m) { var sid = (m.species!=null? m.species : (m.dexId!=null? m.dexId : m.id)); if (sid!=null) sp[sid] = 1; } });
+        lines.push('  mons total=' + main.mons.length + ' distinctSpecies=' + Object.keys(sp).length);
+        lines.push('  mons[0] = ' + JSON.stringify(main.mons[0]).slice(0, 300));
+      }
+      ['stats','adv','road','travel'].forEach(function(k){
+        var o = main[k];
+        if (!isObj(o)) { lines.push('  ' + k + ': ' + typeof o); return; }
+        lines.push('  ' + k + ' subKeys: ' + Object.keys(o).join(', '));
+        Object.keys(o).forEach(function(sk){
+          var sub = o[sk];
+          if (isObj(sub)) {
+            var nk = Object.keys(sub).filter(function(x){return /^\d+$/.test(x);}).length;
+            if (nk >= 10) lines.push('    CANDIDATE ' + k + '.' + sk + ' numericKeys=' + nk + ' byRegion: ' + countByRange(sub));
+          }
+        });
+      });
+    }
+    // 找其它"以编号为键"的表(图鉴页可能读的是另一张表)
+    state.sources.forEach(function(s, idx){
+      (function rec(node, path){
+        if (Array.isArray(node)) { node.forEach(function(el,i){ rec(el, path.concat(i)); }); return; }
+        if (isObj(node)) {
+          var keys = Object.keys(node);
+          var nk = keys.filter(function(k){return /^\d+$/.test(k);}).length;
+          if (nk>=20 && path.join('.')!=='dex') {
+            var firstKey = keys.filter(function(k){return /^\d+$/.test(k);})[0];
+            lines.push('CANDIDATE source'+idx+' path='+path.join('.')+' numericKeys='+nk+' sample '+firstKey+' = '+JSON.stringify(node[firstKey]).slice(0,200));
+          }
+          if (path.length<4) keys.forEach(function(k){ rec(node[k], path.concat(k)); });
+        }
+      })(s.data, []);
+    });
+    return lines.join('\n');
+  }
+
+  // ---------- 动作 ----------
+  function actAddMoney(amount, log){
+    var f = findMoneyField();
+    if (!f) { log('未找到金币字段 money，请到高级数值表搜索 money 手动改'); return []; }
+    var src = state.sources[f.sourceIdx]; var cur = getPath(src.data, f.path);
+    setPath(src.data, f.path, cur + amount);
+    log('宝可梦币 '+cur+' → '+(cur+amount)+' (字段 '+f.path.join('.')+')');
+    return [f.sourceIdx];
+  }
+  function actAddToken(amount, log){
+    var f = findTokenField();
+    if (!f) { log('未找到代币字段(试过 token/jeton/credit/gem)，代币可能不落在本地存档里'); return []; }
+    var src = state.sources[f.sourceIdx]; var cur = getPath(src.data, f.path);
+    setPath(src.data, f.path, cur + amount);
+    log('代币 '+cur+' → '+(cur+amount)+' (字段 '+f.path.join('.')+')');
+    return [f.sourceIdx];
+  }
+  function actAddItem(itemId, amount, log){
+    var invs = findInventories(); var touched = [];
+    invs.forEach(function(inv){
+      var src = state.sources[inv.sourceIdx]; var box = getPath(src.data, inv.path);
+      if (inv.type==='object') { box[itemId] = (box[itemId]||0) + amount; touched.push(inv.sourceIdx); }
+      else {
+        var row = null;
+        box.forEach(function(el){ if (String(el.id||el.itemId||el.key||'')===itemId) row = el; });
+        if (row) { var ck = row.count!=null?'count':(row.qty!=null?'qty':'amount'); row[ck]=(row[ck]||0)+amount; }
+        else box.push({ id:itemId, count:amount });
+        touched.push(inv.sourceIdx);
+      }
+    });
+    if (!touched.length) log('未找到背包结构，物品 '+itemId+' 未加入');
+    else log('已加入 '+itemId+' ×'+amount+'（'+touched.length+' 处背包）');
+    return touched;
+  }
+  function actLevelUp(log){
+    var mons = findPokemonObjects(); var touched = []; var n=0;
+    mons.forEach(function(m){
+      var src = state.sources[m.sourceIdx]; var mon = getPath(src.data, m.path); if(!isObj(mon)) return;
+      var lk = ('level' in mon)?'level':(('lv' in mon)?'lv':'lvl');
+      mon[lk]=100;
+      if (('hp' in mon) && typeof mon.hp==='number') mon.hp = 99999;
+      if (touched.indexOf(m.sourceIdx)<0) touched.push(m.sourceIdx);
+      n++;
+    });
+    log(n? ('已把 '+n+' 只宝可梦设为 Lv.100') : '未找到宝可梦数据');
+    return touched;
+  }
+  // 图鉴真实结构(实测):存档顶层 dex 对象,dex.<编号> = { caught:次数, firstAt:毫秒时间戳, regs:{<地区>:1}, n:1 }
+  // 未捕获的编号没有条目。解锁 = 给缺失编号按同样格式新建条目。
+  var REGIONS = [ [1,151,'kanto'], [152,251,'johto'], [252,386,'hoenn'], [387,493,'sinnoh'], [494,649,'unova'] ];
+  function regionOf(id){ for (var i=0;i<REGIONS.length;i++){ if (id>=REGIONS[i][0] && id<=REGIONS[i][1]) return REGIONS[i][2]; } return 'kanto'; }
+  function findDexSources(){
+    var out = [];
+    state.sources.forEach(function(s, idx){
+      var d = s.data && s.data.dex;
+      if (isObj(d)) {
+        var nk = Object.keys(d).filter(function(k){ return /^\d+$/.test(k) && isObj(d[k]) && typeof d[k].caught==='number'; }).length;
+        if (nk>=5) out.push(idx);
+      }
+    });
+    return out;
+  }
+  function actUnlockDex(maxId, log){
+    var touched = []; var added = 0; var seenAdded = 0; var shinyAdded = 0;
+    var dexSrcs = findDexSources();
+    dexSrcs.forEach(function(idx){
+      var data = state.sources[idx].data;
+      var dex = data.dex; var now = Date.now();
+      for (var id=1; id<=maxId; id++){
+        if (!isObj(dex[id])) {
+          var entry = { caught: 1, firstAt: now, regs: {}, n: 1 };
+          entry.regs[regionOf(id)] = 1;
+          dex[id] = entry; added++;
+          if (touched.indexOf(idx)<0) touched.push(idx);
+        }
+        // 图鉴页还读 seen(已见过) 和 seenShiny(异色) 两张布尔表,一并补齐(格式与真值一致:seen[id]=true)
+        if (isObj(data.seen) && data.seen[id] !== true) { data.seen[id] = true; seenAdded++; if (touched.indexOf(idx)<0) touched.push(idx); }
+        if (isObj(data.seenShiny) && data.seenShiny[id] !== true) { data.seenShiny[id] = true; shinyAdded++; if (touched.indexOf(idx)<0) touched.push(idx); }
+      }
+    });
+    log(added? ('图鉴已补齐 '+added+' 个编号(1-'+maxId+')') : (dexSrcs.length? 'dex 表本来就是齐的，没有缺失编号' : '未找到 dex 图鉴结构，解锁未生效'));
+    if (seenAdded || shinyAdded) log('同时补齐 已见过(seen) '+seenAdded+' 条、异色(seenShiny) '+shinyAdded+' 条');
+    log('提醒:图鉴页的地区捕获计数(如关都 94/151)另有一本账,补这三张表未必让它涨,以页面实际为准');
+    return touched;
+  }
+
+  // ---------- 备份 ----------
+  function backup(){
+    var dump = { local:{}, session:{}, note:'PokeCatch Trainer backup '+new Date().toISOString() };
+    var i,k;
+    for (i=0;i<localStorage.length;i++){ k=localStorage.key(i); dump.local[k]=localStorage.getItem(k); }
+    for (i=0;i<sessionStorage.length;i++){ k=sessionStorage.key(i); dump.session[k]=sessionStorage.getItem(k); }
+    var blob = new Blob([JSON.stringify(dump,null,2)],{type:'application/json'});
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'pokecatch-backup.json'; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  }
+  function autoBackup(){
+    try {
+      var dump = {};
+      for (var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k!=='__pcTrainer_autoBackup') dump[k]=localStorage.getItem(k); }
+      guard.bypass = true;
+      try { localStorage.setItem('__pcTrainer_autoBackup', JSON.stringify(dump)); } finally { guard.bypass = false; }
+    } catch(e){}
+  }
+  function restoreAutoBackup(log){
+    try {
+      var raw = localStorage.getItem('__pcTrainer_autoBackup'); if(!raw){ log('没有自动备份'); return; }
+      var dump = JSON.parse(raw);
+      guard.byKey = {};
+      Object.keys(dump).forEach(function(k){ guard.bypass=true; try{ localStorage.setItem(k, dump[k]); } finally { guard.bypass=false; } });
+      log('已恢复到第一次改值前的存档，正在刷新…'); setTimeout(function(){ location.reload(); }, 600);
+    } catch(e){ log('恢复失败:'+e.message); }
+  }
+
+  // ---------- 面板 UI ----------
+  var css = ''
+  + '#pct{position:fixed;top:12px;right:12px;width:340px;max-height:92vh;overflow:auto;z-index:2147483647;background:#141824;color:#e8ecf4;border:1px solid #2e3850;border-radius:12px;font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5)}'
+  + '#pctTab{position:fixed;right:0;top:110px;z-index:2147483647;background:#1b2436;color:#e8eefc;border:1px solid #31405e;border-right:none;border-radius:8px 0 0 8px;padding:12px 7px;font:12px/1.4 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;writing-mode:vertical-rl;letter-spacing:3px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none}'
+  + '#pct *{box-sizing:border-box}#pct .hd{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #2e3850;touch-action:none}'
+  + '#pctGhost{position:fixed;top:0;right:0;width:38px;height:38px;z-index:2147483647;background:rgba(255,255,255,.03);cursor:pointer}'
+  + '#pct .hd b{font-size:13px;letter-spacing:.5px}#pct .hd small{display:block;color:#8fa0bd;font-weight:400}'
+  + '#pct .run{color:#4ade80;font-size:11px}#pct button{background:#232c42;color:#e8ecf4;border:1px solid #3a4767;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px}'
+  + '#pct button:hover{background:#2d3854}#pct button.pri{background:#2563eb;border-color:#2563eb;color:#fff}'
+  + '#pct .tabs{display:flex;gap:4px;padding:8px 10px 0}#pct .tabs button{flex:1}#pct .tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}'
+  + '#pct .pg{display:none;padding:10px 12px}#pct .pg.on{display:block}'
+  + '#pct .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #232b40}'
+  + '#pct input[type=number],#pct input[type=text]{background:#0d1119;color:#e8ecf4;border:1px solid #3a4767;border-radius:6px;padding:5px 7px;width:110px}'
+  + '#pct input[type=text]{width:100%}#pct .log{background:#0d1119;border:1px solid #232b40;border-radius:8px;padding:8px;height:92px;overflow:auto;font-size:11px;white-space:pre-wrap;margin-top:8px}'
+  + '#pct .ft{padding:8px 12px;color:#8fa0bd;font-size:11px;border-top:1px solid #2e3850;display:flex;justify-content:space-between}'
+  + '#pct .sw{position:relative;display:inline-block;vertical-align:middle;width:38px;height:20px;flex:none}#pct .sw input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer}'
+  + '#pct .sw i{position:absolute;inset:0;background:#3a4767;border-radius:20px;pointer-events:none}#pct .sw i:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;background:#fff;border-radius:50%;transition:.15s}'
+  + '#pct .sw input:checked + i{background:#22c55e}#pct .sw input:checked + i:after{left:21px}'
+  + '#pct table{width:100%;border-collapse:collapse;font-size:11px}#pct td,#pct th{border-bottom:1px solid #232b40;padding:3px 4px;text-align:left;word-break:break-all}'
+  + '#pct .mini{padding:2px 6px;font-size:11px}';
+
+  function boot(){
+  var itemRows = KNOWN_ITEMS.map(function(x){
+    return '<div class="row" data-item="'+x[0]+'"><span>'+x[1]+' <small style="color:#8fa0bd">'+x[0]+'</small></span><button data-add="'+x[0]+'">+ 添加</button></div>';
+  }).join('');
+
+  var html = ''
+  + '<style>'+css+'</style>'
+  + '<div class="hd" id="pctDrag" style="cursor:move"><div><b>便签</b><small>随手记 · 标题栏可拖动 · — 收起到右边缘 · 隐 全隐藏(截图看不见)</small></div><div><span class="run">● 运行中</span> <button id="pctHide">隐</button> <button id="pctMin">—</button></div></div>'
+  + '<div id="pctBody">'
+  + '<div class="tabs"><button data-tab="battle" class="on">战斗</button><button data-tab="res">资源</button><button data-tab="dex">图鉴</button><button data-tab="set">设置</button></div>'
+
+  + '<div class="pg on" id="pg-battle">'
+  +   '<div class="row"><span>无敌(战斗不受伤害)<br><small style="color:#8fa0bd">加载前补丁掐住全游戏唯一的伤害结算点:自己的宝可梦受到的伤害直接归零(状态行看「无敌补丁:已打上」)。不改存档、不钉血池——没有 hpMult、没有几十万血,交换不用清理。团战/世界Boss 是另一套引擎+服务器记账,不在此覆盖内</small></span><label class="sw"><input type="checkbox" id="tgHp"><i></i></label></div>'
+  +   '<div class="row"><span>百分百捕获<br><small style="color:#8fa0bd" id="hookStat">页面钩子:检测中…</small><br><small style="color:#8fa0bd">已按游戏源码定位扔球判定:只砸扔球的4次摇晃判定,不碰伤害/遇敌;开启时可能略卡,建议×1速度;另有金果增益×1.5常驻兜底</small></span><label class="sw"><input type="checkbox" id="tgCap"><i></i></label></div>'
+  +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。100%=只只闪;本地不会全屏弹窗,但云端在线时异色记录会进世界墙给其他玩家看,慎用。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>全队升到 Lv.100(仅自己的宝可梦,手动点)</span><button id="btnLv">执行</button></div>'
+  +   '<div class="row"><span>交换前清理血量<br><small style="color:#8fa0bd">一键关掉无限生命并清掉被钉过的 hpMult/hp,刷新后血量恢复正常满血,拿去交换/挂单看不出改过。必须在你玩的那个标签里点、且只留一个游戏标签(别的标签里无限生命开着会把全队重新钉上)。想恢复无限生命:重新打开上面开关并刷新一次</small></span><button id="btnCleanHp">执行清理</button></div>'
+  + '</div>'
+
+  + '<div class="pg" id="pg-res">'
+  +   '<div class="row"><span>全部蛋立即孵化(寄养屋)<br><small style="color:#8fa0bd">把所有蛋的孵化时间直接改到现在,刷新后点蛋即可孵化;蛋的异色在下蛋时已定,不受影响。点时只能开一个游戏标签;刷新后若还在倒计时,再刷新一次(守卫已钉住落盘)</small></span><button id="btnHatchNow">执行</button></div>'
+  +   '<div class="row"><span>新蛋孵化缩短<br><small style="color:#8fa0bd">开启后,新下的蛋按右边分钟数孵化(原版 240 分钟=4 小时);靠加载前补丁改下蛋那一行(状态行看「孵蛋补丁:已打上」),已存在的蛋用上面按钮</small></span><span><input type="number" id="amtHatch" value="5" min="1" max="240" style="width:56px"> 分钟 <label class="sw"><input type="checkbox" id="tgHatch"><i></i></label></span></div>'
+  +   '<div class="row"><span>蛋闪率(独立于野外闪率)<br><small style="color:#8fa0bd">开启后,守卫在落盘时给每颗还没定性的蛋按右边概率预定异色(孵化时游戏先认蛋上的异色标记,所以有效);把概率调高后,之前在低概率下没中的蛋会按新概率补掷一次。100%=颗颗闪。已孵出的蛋不变</small></span><span><input type="number" id="amtEggPct" value="50" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgEggShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>宝可梦币 ₽(字段 money)</span><span><input type="number" id="amtCoin" value="999999"> <button id="btnCoin">添加</button></span></div>'
+  +   '<div class="row"><span>代币<br><small style="color:#8fa0bd">实测:不在本地存档里(16份存档全搜过),是服务器记账,本地改不了</small></span><span><input type="number" id="amtToken" value="999999"> <button id="btnToken">添加</button></span></div>'
+  +   '<div class="row"><span>添加数量(物品)</span><input type="number" id="amtItem" value="999"></div>'
+  +   '<div style="margin:8px 0"><input type="text" id="itemSearch" placeholder="搜索物品(中文/英文id)…"></div>'
+  +   '<div id="itemList">'+itemRows+'</div>'
+  + '</div>'
+
+  + '<div class="pg" id="pg-dex">'
+  +   '<div class="row"><span>一键解锁图鉴(关都 1-151)</span><button id="btnDex">一键解锁</button></div>'
+  +   '<div class="row"><span>一键解锁全部地区(1-649)</span><button id="btnDexAll">一键解锁</button></div>'
+  +   '<p style="color:#8fa0bd;font-size:11px">实测结构:dex.&lt;编号&gt;={caught,firstAt,regs,n}，解锁就是按原格式补齐缺失编号。先点下面「生成诊断」看各地区已有几条:之前实测 dex 表满 151 但图鉴页只认 85,补条目未必让图鉴页涨数,诊断为准。解锁前自动备份。</p>'
+  +   '<div class="row"><span>图鉴结构诊断</span><button id="btnDexDiag">生成诊断</button></div>'
+  +   '<pre id="dexDiagOut" style="white-space:pre-wrap;word-break:break-all;font-size:10px;background:#0d1119;border:1px solid #232b40;border-radius:8px;padding:6px;max-height:220px;overflow:auto"></pre>'
+  + '</div>'
+
+  + '<div class="pg" id="pg-set">'
+  +   '<div class="row"><span>重新扫描存档</span><button id="btnScan">扫描</button></div>'
+  +   '<div class="row"><span>重新加载游戏</span><button class="pri" id="btnSave">刷新页面</button></div>'
+  +   '<div class="row"><span>导出备份(下载文件)</span><button id="btnBackup">导出</button></div>'
+  +   '<div class="row"><span>恢复首次改值前的自动备份</span><button id="btnRestore">恢复</button></div>'
+  +   '<p style="color:#8fa0bd;font-size:11px">' + VERSION + ' 守卫模式:改值后游戏落盘也覆盖不掉，自动刷新生效。白屏已查明是双存档冲突+另一标签页死循环,不是图鉴条目搞的,所以图鉴解锁已重新开放(解锁前自动备份)。高级数值表:全部数字字段可直接改。</p>'
+  +   '<div style="margin:6px 0"><input type="text" id="flatSearch" placeholder="搜索字段名，如 money / exp / hp…"></div>'
+  +   '<div style="max-height:260px;overflow:auto"><table id="flatTable"><thead><tr><th>字段</th><th>当前值</th><th>改成</th><th></th></tr></thead><tbody></tbody></table></div>'
+  + '</div>'
+
+  + '<div style="padding:0 12px 10px"><div class="log" id="pctLog"></div></div>'
+  + '</div>'
+  + '<div class="ft"><span>便签</span><span>v' + VERSION + '</span></div>';
+
+  var oldPanel = document.getElementById('pct'); if (oldPanel) oldPanel.remove();
+  var root = document.createElement('div'); root.id='pct'; root.innerHTML = html;
+  document.body.appendChild(root);
+  // 向右最小化的小标签(v1.0.30):面板收起后贴在屏幕右边缘,点它恢复面板
+  var oldTab = document.getElementById('pctTab'); if (oldTab) oldTab.remove();
+  var miniTab = document.createElement('div'); miniTab.id='pctTab'; miniTab.textContent='◀ 便签'; miniTab.style.display='none';
+  document.body.appendChild(miniTab);
+  miniTab.addEventListener('click', function(){ miniTab.style.display='none'; root.style.display='block'; });
+  // 截图隐藏(v1.0.31):全隐藏后只在屏幕右上角留一块几乎透明的热区,点它恢复面板
+  var oldGhost = document.getElementById('pctGhost'); if (oldGhost) oldGhost.remove();
+  var ghost = document.createElement('div'); ghost.id='pctGhost'; ghost.style.display='none';
+  document.body.appendChild(ghost);
+  ghost.addEventListener('click', function(){ ghost.style.display='none'; root.style.display='block'; });
+  // 拖动:按住标题栏移动面板(点最小化按钮不触发)
+  (function(){
+    var hd = root.querySelector('#pctDrag'); if (!hd) return;
+    var sx=0, sy=0, ox=0, oy=0, dragging=false;
+    hd.addEventListener('pointerdown', function(e){
+      if (e.target && (e.target.id === 'pctMin' || e.target.id === 'pctHide')) return;
+      var r = root.getBoundingClientRect();
+      root.style.left = r.left+'px'; root.style.top = r.top+'px'; root.style.right = 'auto';
+      sx=e.clientX; sy=e.clientY; ox=r.left; oy=r.top; dragging=true;
+      try { hd.setPointerCapture(e.pointerId); } catch(err){}
+      e.preventDefault();
+    });
+    hd.addEventListener('pointermove', function(e){
+      if (!dragging) return;
+      var nx = Math.max(0, Math.min(window.innerWidth-60, ox + e.clientX - sx));
+      var ny = Math.max(0, Math.min(window.innerHeight-40, oy + e.clientY - sy));
+      root.style.left = nx+'px'; root.style.top = ny+'px';
+    });
+    hd.addEventListener('pointerup', function(){ dragging=false; });
+    hd.addEventListener('pointercancel', function(){ dragging=false; });
+  })();
+  var $ = function(id){ return root.querySelector('#'+id); };
+  var logEl = $('pctLog');
+  function log(msg){ var t=new Date(); logEl.textContent += '['+t.toTimeString().slice(0,8)+'] '+msg+'\n'; logEl.scrollTop = logEl.scrollHeight; }
+  var backedUp = false;
+  function ensureBackup(){ if(!backedUp){ autoBackup(); backedUp=true; log('已自动备份改值前的存档(设置页可恢复)'); } }
+
+  root.querySelectorAll('[data-tab]').forEach(function(b){
+    b.addEventListener('click', function(){
+      root.querySelectorAll('[data-tab]').forEach(function(x){x.classList.remove('on');});
+      root.querySelectorAll('.pg').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); $('pg-'+b.getAttribute('data-tab')).classList.add('on');
+    });
+  });
+  $('pctMin').addEventListener('click', function(){
+    // v1.0.30:整块面板向右收起,只在屏幕右边缘留一个小标签;点标签恢复(位置沿用面板当前高度)
+    var r = root.getBoundingClientRect();
+    miniTab.style.top = Math.max(0, Math.min(window.innerHeight-90, r.top)) + 'px';
+    root.style.display = 'none'; miniTab.style.display = 'block';
+  });
+  $('pctHide').addEventListener('click', function(){
+    // v1.0.31 截图隐藏:面板与小标签全隐藏,只留右上角几乎透明的热区,点热区恢复
+    root.style.display = 'none'; miniTab.style.display = 'none'; ghost.style.display = 'block';
+  });
+
+  function renderFlat(filter){
+    var tb = root.querySelector('#flatTable tbody'); tb.innerHTML='';
+    var n=0;
+    state.flat.forEach(function(f){
+      var p = f.path.join('.');
+      if (filter && p.toLowerCase().indexOf(filter.toLowerCase())<0) return;
+      if (++n>300) return;
+      var tr=document.createElement('tr');
+      var td1=document.createElement('td'); td1.textContent=p;
+      var td2=document.createElement('td'); td2.textContent=f.value;
+      var td3=document.createElement('td'); var inp=document.createElement('input'); inp.type='number'; inp.style.width='84px'; td3.appendChild(inp);
+      var td4=document.createElement('td'); var btn=document.createElement('button'); btn.className='mini'; btn.textContent='改';
+      (function(srcKey, path, input){
+        btn.addEventListener('click', function(){
+          var v = parseFloat(input.value); if (isNaN(v)) { log('先填数字'); return; }
+          ensureBackup();
+          guardedApply(function(){
+            for (var i=0;i<state.sources.length;i++){
+              if (state.sources[i].key===srcKey) { setPath(state.sources[i].data, path, v); log('已改 '+path.join('.')+' = '+v); return [i]; }
+            }
+            log('没找到原字段，请重新扫描'); return [];
+          }, log, true);
+        });
+      })(state.sources[f.sourceIdx].key, f.path.slice(), inp);
+      td4.appendChild(btn);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      tb.appendChild(tr);
+    });
+    if (!state.flat.length) tb.innerHTML='<tr><td colspan="4">还没扫描到存档，先点「扫描」</td></tr>';
+  }
+  $('flatSearch').addEventListener('input', function(){ renderFlat(this.value); });
+
+  function doScan(){
+    log('扫描中…');
+    rescan().then(function(n){
+      log('扫描完成:找到 '+n+' 份可解析存档，共 '+state.flat.length+' 个数字字段');
+      var m = findMoneyField();
+      if (m) log('金币字段: '+m.path.join('.')+' = '+m.value+' (存档快照，略低于界面实时值属正常)');
+      else log('金币字段 money 未找到');
+      var invs = findInventories(); log('背包结构: '+(invs.length? invs.length+' 处':'未识别到'));
+      var mons = findPokemonObjects(); log('宝可梦数据: '+(mons.length? mons.length+' 只':'未找到'));
+      renderFlat($('flatSearch').value);
+    });
+  }
+  $('btnScan').addEventListener('click', doScan);
+
+  // 无敌开关(v1.0.29 取代旧血池×999):状态经 postMessage 交给页面钩子,加载前补丁在伤害结算点按 __pctInv 门控;不碰存档。
+  // 旧 guard.hp 钉血就此停用(保持 false),已钉的印记用「交换前清理血量」清。
+  $('tgHp').addEventListener('change', function(){
+    state.toggles.inv=this.checked; state.toggles.hp=false; guard.hp=false;
+    sendRandomState();
+    if (this.checked) { ensureBackup(); log('无敌 开:自己的宝可梦在战斗中不受伤害(伤害结算点已掐,看状态行「无敌补丁:已打上」);存档不留痕。若补丁未打上,刷新一次页面'); }
+    else log('无敌 关');
+    saveToggles();
+  });
+  function updateRandomHook(){
+    state.shinyPct = Math.min(100, Math.max(1, state.shinyPct||10));
+    sendRandomState(); // 钩子在页面本体里,面板只发状态
+  }
+  $('tgCap').addEventListener('change', function(){
+    state.toggles.capture=this.checked; guard.buffCap=this.checked; installGuard(); updateRandomHook();
+    if (this.checked) { ensureBackup(); log('百分百捕获 开:只拦截扔球函数 pt 的判定(源码定位),伤害/遇敌不受影响;金果增益×1.5已常驻'); }
+    else log('百分百捕获 关');
+    saveToggles();
+  });
+  $('tgShiny').addEventListener('change', function(){
+    state.shinyPct = parseInt($('amtShiny').value||'10',10);
+    state.toggles.shiny=this.checked; guard.buffShiny=this.checked; installGuard(); updateRandomHook();
+    if (this.checked) { ensureBackup(); log('闪率提升 开:约 '+state.shinyPct+'% 的遇敌出闪(种子钩子 Game.fixedRoll 按百分比判闪;星星果增益常驻打底);寄养屋的蛋同步按此概率出闪'); }
+    else log('闪率提升 关');
+    saveToggles();
+  });
+  $('amtShiny').addEventListener('change', function(){
+    state.shinyPct = parseInt(this.value||'10',10);
+    if (state.toggles.shiny) { updateRandomHook(); log('闪率改为 '+state.shinyPct+'%'); }
+    saveToggles();
+  });
+  $('btnLv').addEventListener('click', function(){
+    // v1.0.18 快速通道:复刻第一次成功(13:13)的条件——那次是游戏没在跑时改好、再全新加载读档,敌方快照每场战斗重新生成所以对手没被升。
+    // 失败样本的共同点是游戏运行中改档:内存旧档的自动存档与云上传轮番覆盖,且云同步按 updatedAt 比较会让旧云档胜出。
+    // 故:只读主存档键的新鲜原文,当场改完当场写回,updatedAt 拨快两分钟让本地胜出,150ms 内刷新,不给覆盖留窗口;守卫值补丁作刷新前的兜底。
+    try {
+      ensureBackup();
+      var key = null;
+      state.sources.forEach(function(s2){ if (!key && s2.kind==='local' && isObj(s2.data) && Array.isArray(s2.data.mons) && isObj(s2.data.dex)) key = s2.key; });
+      if (!key) key = 'gachamon-save-v1';
+      var raw = localStorage.getItem(key);
+      if (!raw) { log('未找到主存档,升级取消'); return; }
+      var data = JSON.parse(raw);
+      if (!isObj(data) || !Array.isArray(data.mons)) { log('主存档结构异常,升级取消'); return; }
+      var n = 0, patches = [];
+      var pin = function(mon, path){
+        if (isObj(mon) && typeof mon.level === 'number' && mon.level !== 100) { mon.level = 100; n++; patches.push({ path: path, value: 100 }); }
+      };
+      data.mons.forEach(function(m, i){ pin(m, ['mons', i, 'level']); });
+      if (data.pension && Array.isArray(data.pension.mons)) data.pension.mons.forEach(function(pm, i){ if (isObj(pm)) pin(pm.mon, ['pension', 'mons', i, 'mon', 'level']); });
+      if (!n) { log('全队已经是 Lv.100,无需升级'); return; }
+      var now = Date.now();
+      data.updatedAt = now + 120000;
+      if (typeof data.lastSaved === 'number') data.lastSaved = now;
+      guard.byKey[key] = (guard.byKey[key] || []).concat(patches);
+      installGuard();
+      guard.bypass = true;
+      try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
+      log('已把 ' + n + ' 只升到 Lv.100 并写回存档,立即刷新生效(只升已有的,新抓的不自动升)。若遇游戏加载失败那是网络问题,点重试即可,等级已经存好。');
+      setTimeout(function(){ location.reload(); }, 150);
+    } catch(e){ log('升级失败:' + ((e && e.message) || e)); }
+  });
+
+  $('btnCleanHp').addEventListener('click', function(){
+    // 先关无限生命(不然守卫下次落盘又钉回去),再走快速通道清字段、写回刷新。
+    try {
+      ensureBackup();
+      state.toggles.hp = false; guard.hp = false; var c1 = $('tgHp'); if (c1) c1.checked = false; saveToggles();
+      var key = null;
+      state.sources.forEach(function(s2){ if (!key && s2.kind==='local' && isObj(s2.data) && Array.isArray(s2.data.mons) && isObj(s2.data.dex)) key = s2.key; });
+      if (!key) key = 'gachamon-save-v1';
+      var raw = localStorage.getItem(key);
+      if (!raw) { log('未找到主存档,清理取消'); return; }
+      var data = JSON.parse(raw);
+      var n = cleanHpOnData(data);
+      data.updatedAt = Date.now() + 120000;
+      guard.cleanHpUntil = Date.now() + 10*60*1000;
+      installGuard();
+      guard.bypass = true;
+      try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
+      if (n) log('已关闭无限生命并清理 ' + n + ' 只宝可梦的 hpMult/hp,立即刷新生效;刷新后 10 分钟内守卫会持续清扫落盘(防云端/内存旧档盖回)。刷新后血量为正常满血,可放心拿去交换。注意:别的游戏标签里若无限生命还开着,会把全队重新钉上——只留一个标签。想恢复无限生命:重新打开开关并刷新一次。');
+      else log('本地存档里没有带 hpMult 的宝可梦;已武装守卫清扫 10 分钟并刷新(若印记在云端/内存旧档里,刷新后落盘会自动清掉)。无限生命已关闭。');
+      setTimeout(function(){ location.reload(); }, 150);
+    } catch(e){ log('清理失败:' + ((e && e.message) || e)); }
+  });
+
+  // 恢复上次开关状态(页面刷新不再清零)
+  (function(){
+    var t = loadToggles(); if (!t) return;
+    var restored = [];
+    if (t.shinyPct) { state.shinyPct = Math.min(100, Math.max(1, parseInt(t.shinyPct, 10) || 10)); var aIn = $('amtShiny'); if (aIn) aIn.value = state.shinyPct; }
+    if (t.inv || t.hp) { state.toggles.inv = true; var c1 = $('tgHp'); if (c1) c1.checked = true; restored.push('无敌'); }
+    if (t.capture) { state.toggles.capture = true; guard.buffCap = true; var c2 = $('tgCap'); if (c2) c2.checked = true; restored.push('百分百捕获'); }
+    if (t.shiny) { state.toggles.shiny = true; guard.buffShiny = true; var c3 = $('tgShiny'); if (c3) c3.checked = true; restored.push('闪率' + state.shinyPct + '%'); }
+    if (t.hatchMin) { state.hatchMin = Math.min(240, Math.max(1, parseInt(t.hatchMin, 10) || 5)); var hIn = $('amtHatch'); if (hIn) hIn.value = state.hatchMin; }
+    if (t.hatch) { state.toggles.hatch = true; var c4 = $('tgHatch'); if (c4) c4.checked = true; restored.push('孵蛋缩短' + state.hatchMin + '分钟'); }
+    if (t.eggPct) { state.eggPct = Math.min(100, Math.max(1, parseInt(t.eggPct, 10) || 50)); var eIn = $('amtEggPct'); if (eIn) eIn.value = state.eggPct; }
+    if (t.eggShiny) { state.toggles.eggShiny = true; var c5 = $('tgEggShiny'); if (c5) c5.checked = true; restored.push('蛋闪率' + state.eggPct + '%'); }
+    if (restored.length) { ensureBackup(); installGuard(); updateRandomHook(); log('已恢复上次开关:' + restored.join('、')); }
+  })();
+
+  // 资源
+  $('btnHatchNow').addEventListener('click', function(){
+    // 与 Lv.100 同款快速通道:只读主存档新鲜原文,把所有蛋 hatchAt 改到现在,updatedAt 拨快,150ms 内写回刷新。
+    try {
+      ensureBackup();
+      var key = null;
+      state.sources.forEach(function(s2){ if (!key && s2.kind==='local' && isObj(s2.data) && Array.isArray(s2.data.mons) && isObj(s2.data.dex)) key = s2.key; });
+      if (!key) key = 'gachamon-save-v1';
+      var raw = localStorage.getItem(key);
+      if (!raw) { log('未找到主存档,孵化取消'); return; }
+      var data = JSON.parse(raw);
+      var eggs = (data && data.pension && Array.isArray(data.pension.eggs)) ? data.pension.eggs : null;
+      if (!eggs) { log('存档里没有寄养屋蛋数据,孵化取消'); return; }
+      var now = Date.now(), n = 0;
+      eggs.forEach(function(eg){ if (isObj(eg) && typeof eg.hatchAt === 'number' && eg.hatchAt > now) { eg.hatchAt = now; n++; } });
+      if (!n) { log('没有等待中的蛋(蛋列表 ' + eggs.length + ' 颗,都已可孵或为空)'); return; }
+      data.updatedAt = now + 120000;
+      guard.hatchNowUntil = now + 10*60*1000;
+      installGuard();
+      guard.bypass = true;
+      try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
+      log('已把 ' + n + ' 颗蛋改为立即孵化并写回存档,立即刷新生效;刷新后到寄养屋点蛋孵化。若刷新后还在倒计时,是云端旧档抢先载入:守卫已钉住落盘,再刷新一次必生效。注意:点按钮时只能开一个游戏标签,别的标签的自动存档会把修改盖回去。');
+      setTimeout(function(){ location.reload(); }, 150);
+    } catch(e){ log('立即孵化失败:' + ((e && e.message) || e)); }
+  });
+  $('tgHatch').addEventListener('change', function(){
+    state.hatchMin = Math.min(240, Math.max(1, parseInt($('amtHatch').value||'5',10) || 5));
+    state.toggles.hatch = this.checked;
+    sendRandomState();
+    if (this.checked) { ensureBackup(); log('新蛋孵化缩短 开:新下的蛋 ' + state.hatchMin + ' 分钟可孵(原版 240 分钟);已存在的蛋请点上面「全部蛋立即孵化」'); }
+    else log('新蛋孵化缩短 关');
+    saveToggles();
+  });
+  $('amtHatch').addEventListener('change', function(){
+    state.hatchMin = Math.min(240, Math.max(1, parseInt(this.value||'5',10) || 5));
+    if (state.toggles.hatch) { sendRandomState(); log('新蛋孵化时间改为 ' + state.hatchMin + ' 分钟'); }
+    saveToggles();
+  });
+  $('tgEggShiny').addEventListener('change', function(){
+    state.eggPct = Math.min(100, Math.max(1, parseInt($('amtEggPct').value||'50',10) || 50));
+    state.toggles.eggShiny = this.checked;
+    if (this.checked) { ensureBackup(); installGuard(); log('蛋闪率 开:每颗未定性的蛋在落盘时按 ' + state.eggPct + '% 概率预定异色;配合「全部蛋立即孵化」马上能验。调高概率后旧蛋会补掷'); }
+    else log('蛋闪率 关');
+    saveToggles();
+  });
+  $('amtEggPct').addEventListener('change', function(){
+    state.eggPct = Math.min(100, Math.max(1, parseInt(this.value||'50',10) || 50));
+    this.value = state.eggPct;
+    if (state.toggles.eggShiny) log('蛋闪率改为 ' + state.eggPct + '%:之前在更低概率下没中的蛋,下次落盘时按新概率补掷');
+    saveToggles();
+  });
+  $('btnCoin').addEventListener('click', function(){ ensureBackup(); guardedApply(function(){ return actAddMoney(parseInt($('amtCoin').value||'0',10), log); }, log, true); });
+  $('btnToken').addEventListener('click', function(){ ensureBackup(); guardedApply(function(){ return actAddToken(parseInt($('amtToken').value||'0',10), log); }, log, true); });
+  $('itemSearch').addEventListener('input', function(){
+    var q=this.value.toLowerCase();
+    root.querySelectorAll('#itemList [data-item]').forEach(function(r){ r.style.display = r.getAttribute('data-item').indexOf(q)>=0 || r.textContent.toLowerCase().indexOf(q)>=0 ? 'flex':'none'; });
+  });
+  root.querySelectorAll('[data-add]').forEach(function(b){
+    b.addEventListener('click', function(){
+      ensureBackup();
+      var id=b.getAttribute('data-add'); var amt=parseInt($('amtItem').value||'999',10);
+      guardedApply(function(){ return actAddItem(id, amt, log); }, log, true);
+    });
+  });
+
+  // 图鉴
+  $('btnDexDiag').addEventListener('click', function(){
+    rescan().then(function(){ $('dexDiagOut').textContent = dexDiagText(); log('诊断已生成在图鉴页下方'); });
+  });
+  $('btnDex').addEventListener('click', function(){ ensureBackup(); guardedApply(function(){ return actUnlockDex(151, log); }, log, true); });
+  $('btnDexAll').addEventListener('click', function(){ ensureBackup(); guardedApply(function(){ return actUnlockDex(649, log); }, log, true); });
+
+  // 设置
+  $('btnSave').addEventListener('click', function(){ location.reload(); });
+  $('btnBackup').addEventListener('click', function(){ backup(); log('备份文件已下载'); });
+  $('btnRestore').addEventListener('click', function(){ restoreAutoBackup(log); });
+
+  window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 50%,与野外闪率分开;调高后旧蛋补掷)。');
+  log(hookStatusText());
+  setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); }, 2000);
+  doScan();
+  }
+  if (document.body) boot(); else document.addEventListener('DOMContentLoaded', boot);
+})();
