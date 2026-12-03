@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.48
+// @version      1.0.49
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -33,6 +33,7 @@
   v1.0.46(2026-12-03,用户拍板两项安全化改造):①闪率硬顶 30%——起因:用户的朋友用便签在新号把闪率拉满 100%、刚玩即被封(满闪+新号=统计上不可能,是已知最快触发封号的组合)。野外闪率与蛋闪率改为全程钳死 ≤30:面板输入框 max=30 且回填钳后值、__pctToggles 恢复时钳(clampPct30)、sendRandomState 发送时钳、页面门控收到 shinyPct 再钳一层、patchEggsOnData 读取处按 SHINY_CAP 钳;存量 >30 的设置(蛋闪旧默认 50)恢复时自动压回 30,蛋闪默认值改 30;30 以下照常可调。②下线「出战队伍直升 Lv.100」:删战斗页按钮、快速通道 handler、levelUpTeamOnData 与无调用的旧 actLevelUp;改为战斗经验倍率(关/×8/×10/×20,state.xpMult 进 __pctToggles 持久化,恢复只认 8/10/20)。做法走加载前补丁第七处:查 bundle(app.6cf4932077)定案——.gainXp( 全包仅 2 处:主战斗引擎 Zn 的 rs=p.gainXp(mt,$t)(野外/训练师/道馆/联盟全队按出战/伙伴/增益分配,离线模拟共用同一函数;金币走 p.earn 独立路径)与地下通道结算 s.gainXp(Ps,gs)(按层预结算的 res.xp)。只改 Zn 那处:用「gainXp 调用 + 紧跟 push({type:"xp",uid:同名.uid,amount:同名?0:Math.round(同名)」的结构式(变量名全捕获组+反向引用,新旧两包各命中恰 1)把实发经验与事件 amount 同步乘 ((window.__pctXp&&window.__pctXp())||1);地下通道那处不碰,吃糖/神奇糖果/伙伴糖走 gainXp 定义(Us)内部的其他调用点、不在命名空间调用面上,也不受影响;团战无 gainXp 调用点(服务器记账)。升级/进化/章节上限全走游戏原生 gainXp 流程,不直接改 level 字段,存档不留非法值;倍率只存便签设置,关=×1 原样。状态行加「经验补丁」(data-pct-patchxp,命中恰 1)。离线验:test-bundle-patch 七处命中 1/1/2/1/1/1/1(新旧两包)、改后整包解析通过;test-v1036/v1038/hatch/import 仍按惯例验 v1.0.43 冻结文件,未动。实机待验:面板选 ×10 打一场野外看经验涨幅与升级是否跟上、闪率填 100 应被压回 30。
   v1.0.47(2026-12-03,用户要求):恢复「直升100」——v1.0.46 下线的出战队伍直升 Lv.100 应用户要求加回,放在战斗页经验倍率行行末(×20 之后)作一次性按钮,实现原样恢复 v1.0.45 的快速通道:levelUpTeamOnData 只认存档 team 的 uid 名单(v1.0.36 口径,电脑里/其他地区/寄养不碰,读不到名单直接取消、绝不退回全升),updatedAt 拨快 120 秒、守卫 byKey 兜底、150ms 内写回刷新,面板日志行同 v1.0.45。按钮与经验倍率互不影响:点它不改 state.xpMult 的持久化设置,倍率按钮照常独立工作。闪率硬顶 30 与七处加载前补丁一字未动。离线验:test-bundle-patch 的直升下线断言改为新规格(按钮在经验行 ×20 之后、levelUpTeamOnData 定义与 btnLv handler 在位、队伍口径),其余测试复跑全过。实机待验:点「直升100」后出战队伍满级、电脑里非队伍精灵等级不变。
   v1.0.48(2026-12-03,用户要求「加个早上与晚上功能,像有些晚上才出现的神兽」):时段强制——跟随系统/强制白天/强制夜晚。查 bundle(app.6cf4932077)定案:时段是纯本地时钟判定,a.DAYTIME 模块里唯一的咽喉 K()——游戏自带覆盖 h 最优先,其次剧情章节强制白天,最后按本地小时算(≥20 或 <8 夜晚、≥10 白天、8-10 清晨);遇敌生成全走它(物种权重 weight()、场景 phase().key、昼夜性 diurnal() 都只认 K() 这一个判定);时段不进存档,覆盖变量 h 只是模块闭包里的内存值、刷新即失,游戏甚至自带 DAYTIME.force(key) 覆盖 API(本包内零调用,优先级口径与本补丁一致)。做法走加载前补丁第八处:结构式改写 K 的定义(变量名全捕获组+反向引用,新旧两包各命中恰 1),门控 window.__pctPhase 返回 "day"/"night" 时先于一切取对应时段下标,未设或其他值时原三段逻辑逐字保留、行为与原版一致;天气是独立的 WEATHER 模块(其强制见本条后半);强制值只存便签设置(__pctToggles 的 phaseMode),不写存档任何字段。面板战斗页加「时段」行三按钮(跟随系统/强制白天/强制夜晚),点后遇敌立即按新时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上;洞窟/室内场景游戏按室内处理、与时段无关。状态行加「时段补丁」(data-pct-patchphase,命中恰 1)。天气同日追加(用户竞品对齐,并纠正口径:天气不止晴雨):查 WEATHER 模块定案——当前天气的唯一咽喉是导出的 current(函数 E),遇敌条件集、encounterMult、damageMult、hours 全走它;天气本体由「地点气候表 × 每小时时段槽(SLOT_MS=36e5)的 FNV 哈希」确定性生成(纯客户端、非服务器、非真随机),其上叠剧情章节天气与漫游神兽天气两层,最上是模块自带覆盖变量 h 与 force API(零调用,口径 h="clear"→无天气、其余键直用),地点自带 weather 字段与室内判定排在覆盖层之前。天气枚举以 CONFIG.WEATHER.TYPES 为准共 10 种:rain/storm/sun/sand/snow/ash/fog/blizzard/breeze/gale,外加无天气(null,界面显示晴空)——面板「天气」一行给全:跟随系统/晴天(clear)/大晴天(sun)/小雨(rain)/暴雨(storm)/雪天(snow)/暴风雪(blizzard)/沙暴(sand)/火山灰(ash)/雾(fog)/微风(breeze)/大风(gale);代码里雨系只有 rain 与 storm 两档,没有独立的「大雨」键,不编造;bundle 里也没有中文天气名(原文为法语),按钮中文名按枚举键对应译出。补丁第九处掐 E 的覆盖层位置加门控 __pctWx(任意枚举键直通、"clear"→无天气、未设→原逻辑逐字不变),地点写死天气与室内仍优先(与游戏自带覆盖同优先级);未来时段预报(forecast/changes/hours 的未来槽)仍按系统生成,只有当前天气被强制。季节同日追加:游戏确有季节系统、但仅合众(Unova)地区启用——DAYTIME.season() 按 UTC 日期每 3 天轮一季(春→夏→秋→冬),季节键进遇敌条件集、且决定四季鹿/萌芽鹿的季节形态;咽喉是 season 导出函数(自带覆盖 be 与 forceSeason,零调用),补丁第十处加门控 __pctSeason(spring/summer/autumn/winter),面板「季节」一行:跟随系统/春/夏/秋/冬;非合众地区游戏本身不读季节、强制无效果;季节结束日显示(seasonUntil)仍按系统周期。状态行加「天气补丁」「季节补丁」(data-pct-patchwx/data-pct-patchseason,各命中恰 1)。时段/天气/季节三件套都不写存档。离线验:test-bundle-patch 十处命中 1/1/2/1/1/1/1/1/1/1(新旧两包)、改后整包解析通过、K 语义桩测 7 分支全对(未设走时钟/剧情/游戏覆盖原样、强制夜晚压过剧情白天、强制白天压过游戏覆盖、非法值回落)、天气 E 桩测 9 分支全对(强制雨/暴/雪直通、晴天→无天气、未设走剧情层与游戏覆盖、地点写死与室内优先)、季节桩测 5 分支全对(四季直通、未设走日期轮换与游戏覆盖、非法值回落)。实机待验:天气切暴雨/雪天看当前天气与遇敌倍率变化、季节到合众章节试四季;时段:大白天点强制夜晚,看顶部时段变夜晚、夜晚限定物种进遇敌;切回跟随系统恢复本地时钟。
+  v1.0.49(2026-12-03,竞品对齐:指定遇怪 + 存档体检;蛋闪预知与生成精灵经评估后用户拍板不做):①指定遇怪——查 bundle 定案:普通野外遇敌全包只有一个池抽点(普通分支末端「调整池→抽一只」那行,Ft 的 6 个分支里只有普通分支过它;漫游神兽/活动/传说专区/异象/梦幻 MEW 全是别的构造路径、不经此点)。加载前补丁第十一处用结构式(变量名全捕获组,新旧两包各命中恰 1)把抽出的 {id,level} 包一层门控 window.__pctForceApply:面板经 __pctCmd{kind:"forceWild"} 一次性下达(不走 __pctRandom 状态重发,防被重武装),下一场普通野外遇敌生成时把 id 换成指定物种(等级沿用池里抽到的,要指定等级才连等级一起换),随即自动解除;漫游/活动/剧情/异象不消费、指定保持待命。池外物种也能指定(游戏自己的幻兽/漫游/异象也有合法的本地点出池外种记录,makeMon 接受任意图鉴 id),但编号必须是图鉴里有的(1-649),不存在的 id 下游读图鉴数据会出事,面板校验拦下。捕获记录与自然捕获同构(id/caughtAt/uid/shiny 判定全是原生产物),唯一的怪异是物种与出没地点组合;异色捕获会进云端世界墙广播,指定+闪率同开时注意。面板战斗页加「指定遇怪」行(编号输入 + 指定下一只/取消),状态行加「指定遇怪补丁」(data-pct-patchforce,命中恰 1);生效时钩子打 data-pct-forced 标记,面板轮询到就打日志并清待命态。②存档体检——设置页新增「存档体检」按钮,纯函数 auditSaveOnData 只读扫描当前主存档、零写入(不走守卫、不写 localStorage):12 项本地标记逐项给 🟢/🟡/🔴——hpMult 残留、statMult 残留、越界数值(等级>100/口味点数>25 或结构非法/rank>5/蛋 hatchAt 超 laidAt+240 分钟)、蛋 shiny 预写字段、孵化出身缺链(egg=true 无 ek)、孵化异色种子复算(按游戏 Oo 哈希逐行复刻 + fixedRoll 种子公式逐只验,服务器开蛋带 es/esig 的不一致只提示不判死)、闪光统计不可能(自有异色数 vs 对战/孵化/号龄的经验线)、金币/道具经验线(100 亿/9999,明说不是游戏硬顶)、图鉴虚增(按 v1.0.38 的自有种/真实 seenShiny 口径比 dex/seen/seenShiny 键数,放生也会留登记、只作可疑)、计数器自洽(wildN、pension.laid vs 已孵化数、uid 重复、uid 时间戳前缀与 caughtAt 耦合)、外来档绑定态(本地云记录用户 vs 当前登录用户比对)、便签残留字段(__pct* 深扫);另有四项服务器侧数据(登记身份与历史指纹、esig 验签、世界墙/交易服务器记录、账号封禁状态)本地查不到,明示「不可见/无法本地查」不省略;末尾给总结论。离线验:test-bundle-patch 十一处命中 1/1/2/1/1/1/1/1/1/1/1(新旧两包)且改后整包解析通过;新增 tools/test-v1049.cjs——复刻的 Oo 与游戏真 Oo 在 500+ 样本串上逐位一致、门控一次性消费/等级覆盖/未武装原样/漫游与 MEW 分支文本在改写后逐字不变、体检在干净夹具存档上全绿、在埋了 10 类标记的脏夹具上逐项命中预期等级、且体检前后存档 JSON 逐字不变(零写入实证);原七套测试复跑全过(test-speed 随版本改指 v1.0.49)。实机待验:指定一只池外物种看下一场野外遇敌是否如约出现且只消费一次;存档体检在真实存档上点一次看输出与实际相符。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -57,7 +58,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.48';
+  var VERSION = '1.0.49';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random };
   // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
   var SHINY_CAP = 30;
@@ -69,7 +70,7 @@
     try {
       var code = '(function(){'
       + 'if (window.__pctHook) return; window.__pctHook = true;'
-      + 'var orig = Math.random; var cap = false; var shiny = 0; var hatchMin = 0; var inv = false; var speedMult = 0; var xpMult = 0; var phaseMode = ""; var wxMode = ""; var seasonMode = ""; var calls = 0;'
+      + 'var orig = Math.random; var cap = false; var shiny = 0; var hatchMin = 0; var inv = false; var speedMult = 0; var xpMult = 0; var phaseMode = ""; var wxMode = ""; var seasonMode = ""; var calls = 0; var forceWild = null;'
       + 'var sampleUntil = 0; var sampleCounts = {}; var sampleTotal = 0;'
       + 'function publishSample(){'
       + '  var keys = Object.keys(sampleCounts).sort(function(a,b){ return sampleCounts[b]-sampleCounts[a]; });'
@@ -83,6 +84,7 @@
       + '  var d = e.data; if (!d) return;'
       + '  if (d.__pctRandom){ cap = !!d.__pctRandom.capture; shiny = Math.min(30, +d.__pctRandom.shinyPct || 0); hatchMin = +d.__pctRandom.hatchMin || 0; inv = !!d.__pctRandom.inv; speedMult = +d.__pctRandom.speedMult || 0; xpMult = +d.__pctRandom.xpMult || 0; phaseMode = d.__pctRandom.phase || ""; wxMode = d.__pctRandom.wx || ""; seasonMode = d.__pctRandom.season || ""; }'
       + '  if (d.__pctSample){ sampleUntil = Date.now() + (d.__pctSample.ms || 8000); sampleCounts = {}; sampleTotal = 0; }'
+      + '  if (d.__pctCmd && d.__pctCmd.kind === "forceWild"){ var _fid = parseInt(d.__pctCmd.id, 10); if (_fid > 0) { var _flv = parseInt(d.__pctCmd.level, 10); forceWild = { id: _fid, level: (_flv >= 1 && _flv <= 100) ? _flv : 0 }; } else if (_fid === 0) { forceWild = null; } }'
       + '});'
       + 'window.__pctGate = function(){ try { return shiny > 0 && (orig() * 100 < shiny); } catch(e){ return false; } };'
       + 'window.__pctCap = function(){ return cap; };'
@@ -93,12 +95,13 @@
       + 'window.__pctPhase = function(){ return phaseMode; };'
       + 'window.__pctWx = function(){ return wxMode; };'
       + 'window.__pctSeason = function(){ return seasonMode; };'
+      + 'window.__pctForceApply = function(r){ try { var f = forceWild; forceWild = null; if (f && r) { r.id = f.id; if (f.level) r.level = f.level; try { document.documentElement.setAttribute("data-pct-forced", f.id + "@" + Date.now()); } catch(e){} } } catch(e){} return r; };'
       + 'var patchUrl = null; var patchBlob = null; var patchState = "wait";'
       + 'function setPatchAttr(v){ try { document.documentElement.setAttribute("data-pct-patch", v); } catch(e){} }'
       + 'function startPatch(url){'
       + '  if (patchUrl === url || patchState === "ok") return; patchUrl = url;'
       + '  fetch(url).then(function(r){ return r.text(); }).then(function(txt){'
-      + '    var nShiny = 0; var nCap = 0; var nHatch = 0; var nInv = 0; var nPC = 0; var nSpeed = 0; var nXp = 0; var nPhase = 0; var nWx = 0; var nSeason = 0;'
+      + '    var nShiny = 0; var nCap = 0; var nHatch = 0; var nInv = 0; var nPC = 0; var nSpeed = 0; var nXp = 0; var nPhase = 0; var nWx = 0; var nSeason = 0; var nForce = 0;'
       + '    var out = txt.replace(/([\\w$]+)\\.fixedRoll\\("wild",([\\w$]+)\\)/g, function(m, o, a){ nShiny++; return "((window.__pctGate&&window.__pctGate())?0:" + o + ".fixedRoll(\\"wild\\"," + a + "))"; });'
       + '    out = out.replace(/for\\(;([\\w$]+)<4&&([\\w$]+)\\(\\)<([\\w$]+);\\)/g, function(m, v, fn, p){ nCap++; return "for(;" + v + "<4&&((window.__pctCap&&window.__pctCap())?0:" + fn + "())<" + p + ";)"; });'
       + '    if (nCap === 0) out = out.replace(/for\\(;([\\w$]+)<4&&Math\\.random\\(\\)<([\\w$]+);\\)/g, function(m, v, p){ nCap++; return "for(;" + v + "<4&&((window.__pctCap&&window.__pctCap())?0:Math.random())<" + p + ";)"; });'
@@ -110,6 +113,7 @@
       + '    out = out.replace(/([\\w$]+)=\\(\\)=>([\\w$]+)\\?([\\w$]+)\\.findIndex\\(([\\w$]+)=>\\4\\.key===\\2\\):([\\w$]+)\\(\\)\\?1:([\\w$]+)\\(\\)/g, function(m, fn, ov, arr, prm, story, clock){ nPhase++; return fn + "=()=>{var _ph=(window.__pctPhase&&window.__pctPhase());return _ph===\\"day\\"||_ph===\\"night\\"?" + arr + ".findIndex(" + prm + "=>" + prm + ".key===_ph):" + ov + "?" + arr + ".findIndex(" + prm + "=>" + prm + ".key===" + ov + "):" + story + "()?1:" + clock + "()}"; });'
       + '    out = out.replace(/function ([\\w$]+)\\(([\\w$]+)\\)\\{return \\2&&\\2\\.weather!==void 0\\?\\2\\.weather:!\\2\\|\\|([\\w$]+)\\.DAYTIME\\.indoorNode\\(\\2\\)\\?null:([\\w$]+)\\?\\4==="clear"\\?null:\\4:/g, function(m, fn, prm, ns, ov){ nWx++; return "function " + fn + "(" + prm + "){const _wx=(window.__pctWx&&window.__pctWx());return " + prm + "&&" + prm + ".weather!==void 0?" + prm + ".weather:!" + prm + "||" + ns + ".DAYTIME.indoorNode(" + prm + ")?null:_wx===\\"clear\\"?null:_wx?_wx:" + ov + "?" + ov + "===\\"clear\\"?null:" + ov + ":"; });'
       + '    out = out.replace(/season:([\\w$]+)=>([\\w$]+)\\?([\\w$]+)\\.find\\(([\\w$]+)=>\\4\\.key===\\2\\):\\3\\[Math\\.floor\\(([\\w$]+)\\(\\1\\)\\/3\\)%4\\]/g, function(m, prm, ov, arr, fp, dayFn){ nSeason++; return "season:" + prm + "=>{const _sn=(window.__pctSeason&&window.__pctSeason());return _sn===\\"spring\\"||_sn===\\"summer\\"||_sn===\\"autumn\\"||_sn===\\"winter\\"?" + arr + ".find(" + fp + "=>" + fp + ".key===_sn):" + ov + "?" + arr + ".find(" + fp + "=>" + fp + ".key===" + ov + "):" + arr + "[Math.floor(" + dayFn + "(" + prm + ")/3)%4]}"; });'
+      + '    out = out.replace(/=([\\w$]+)\\(([\\w$]+)\\(([\\w$]+)\\(([\\w$]+),([\\w$]+)\\.chapter\\),\\5\\.chapter\\),([\\w$]+)\\)/g, function(m, pick, adj, pool, area, ch, roll){ nForce++; return "=(window.__pctForceApply||function(r){return r})(" + pick + "(" + adj + "(" + pool + "(" + area + "," + ch + ".chapter)," + ch + ".chapter)," + roll + "))"; });'
       + '    setPatchAttr(nShiny === 1 ? "1" : "0");'
       + '    try { document.documentElement.setAttribute("data-pct-patchcap", nCap === 1 ? "1" : "0"); } catch(e){}'
       + '    try { document.documentElement.setAttribute("data-pct-patchhatch", nHatch === 2 ? "1" : "0"); } catch(e){}'
@@ -119,9 +123,10 @@
       + '    try { document.documentElement.setAttribute("data-pct-patchxp", nXp === 1 ? "1" : "0"); } catch(e){}'
             + '    try { document.documentElement.setAttribute("data-pct-patchphase", nPhase === 1 ? "1" : "0"); } catch(e){}'
       + '    try { document.documentElement.setAttribute("data-pct-patchwx", nWx === 1 ? "1" : "0"); } catch(e){}'
-      + '    try { document.documentElement.setAttribute("data-pct-patchseason", nSeason === 1 ? "1" : "0"); } catch(e){}' 
+      + '    try { document.documentElement.setAttribute("data-pct-patchseason", nSeason === 1 ? "1" : "0"); } catch(e){}'
+      + '    try { document.documentElement.setAttribute("data-pct-patchforce", nForce === 1 ? "1" : "0"); } catch(e){}'
       + '    patchBlob = URL.createObjectURL(new Blob([out], { type: "text/javascript" })); patchState = "ok";'
-      + '  }).catch(function(){ patchState = "fail"; setPatchAttr("0"); try { document.documentElement.setAttribute("data-pct-patchcap", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchhatch", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchinv", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchpc", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchspeed", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchxp", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchphase", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchwx", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchseason", "0"); } catch(e){} });'
+      + '  }).catch(function(){ patchState = "fail"; setPatchAttr("0"); try { document.documentElement.setAttribute("data-pct-patchcap", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchhatch", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchinv", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchpc", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchspeed", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchxp", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchphase", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchwx", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchseason", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchforce", "0"); } catch(e){} });'
       + '}'
       + 'function isBundleScript(node){ return !!(node && node.tagName === "SCRIPT" && node.src && /\\/app\\.[a-z0-9]+\\.js(\\?|#|$)/i.test(node.src) && !node.__pctDone); }'
       + 'try {'
@@ -182,7 +187,8 @@
     var pz = el.getAttribute && el.getAttribute('data-pct-patchphase');
     var pz2 = el.getAttribute && el.getAttribute('data-pct-patchwx');
     var pz3 = el.getAttribute && el.getAttribute('data-pct-patchseason');
-    return '页面钩子:已注入 · 游戏已调用随机数 ' + (calls || '0') + '+ 次 · 野外闪率补丁:' + (p === '1' ? '已打上' : (p === '0' ? '未打上' : '准备中')) + ' · 捕获补丁:' + (pc === '1' ? '已打上' : (pc === '0' ? '未打上' : '准备中')) + ' · 孵蛋补丁:' + (ph === '1' ? '已打上' : (ph === '0' ? '未打上' : '准备中')) + ' · 无敌补丁:' + (pi === '1' ? '已打上' : (pi === '0' ? '未打上' : '准备中')) + ' · 模块补丁:' + (pp === '1' ? '已打上' : (pp === '0' ? '未打上' : '准备中')) + ' · 战斗加速补丁:' + (ps === '1' ? '已打上' : (ps === '0' ? '未打上' : '准备中')) + ' · 经验补丁:' + (px === '1' ? '已打上' : (px === '0' ? '未打上' : '准备中')) + ' · 时段补丁:' + (pz === '1' ? '已打上' : (pz === '0' ? '未打上' : '准备中')) + ' · 天气补丁:' + (pz2 === '1' ? '已打上' : (pz2 === '0' ? '未打上' : '准备中')) + ' · 季节补丁:' + (pz3 === '1' ? '已打上' : (pz3 === '0' ? '未打上' : '准备中'));
+    var pf2 = el.getAttribute && el.getAttribute('data-pct-patchforce');
+    return '页面钩子:已注入 · 游戏已调用随机数 ' + (calls || '0') + '+ 次 · 野外闪率补丁:' + (p === '1' ? '已打上' : (p === '0' ? '未打上' : '准备中')) + ' · 捕获补丁:' + (pc === '1' ? '已打上' : (pc === '0' ? '未打上' : '准备中')) + ' · 孵蛋补丁:' + (ph === '1' ? '已打上' : (ph === '0' ? '未打上' : '准备中')) + ' · 无敌补丁:' + (pi === '1' ? '已打上' : (pi === '0' ? '未打上' : '准备中')) + ' · 模块补丁:' + (pp === '1' ? '已打上' : (pp === '0' ? '未打上' : '准备中')) + ' · 战斗加速补丁:' + (ps === '1' ? '已打上' : (ps === '0' ? '未打上' : '准备中')) + ' · 经验补丁:' + (px === '1' ? '已打上' : (px === '0' ? '未打上' : '准备中')) + ' · 时段补丁:' + (pz === '1' ? '已打上' : (pz === '0' ? '未打上' : '准备中')) + ' · 天气补丁:' + (pz2 === '1' ? '已打上' : (pz2 === '0' ? '未打上' : '准备中')) + ' · 季节补丁:' + (pz3 === '1' ? '已打上' : (pz3 === '0' ? '未打上' : '准备中')) + ' · 指定遇怪补丁:' + (pf2 === '1' ? '已打上' : (pf2 === '0' ? '未打上' : '准备中'));
   }
   function saveToggles(){ try { localStorage.setItem('__pctToggles', JSON.stringify({ hp: state.toggles.hp, inv: state.toggles.inv, capture: state.toggles.capture, shiny: state.toggles.shiny, shinyPct: state.shinyPct, hatch: state.toggles.hatch, hatchMin: state.hatchMin, eggShiny: state.toggles.eggShiny, eggPct: state.eggPct, wxMode: state.wxMode, seasonMode: state.seasonMode, phaseMode: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult })); } catch(e){} }
   function loadToggles(){ try { var t = JSON.parse(localStorage.getItem('__pctToggles') || 'null'); return (t && typeof t === 'object') ? t : null; } catch(e){ return null; } }
@@ -1146,6 +1152,183 @@ function pctAdvMain(){
   }
   /*__DEXFIX_END__*/
 
+  // ---------- 存档体检(v1.0.49,纯函数,可测;只读零写:不走守卫、不写 localStorage) ----------
+  /*__AUDIT_START__*/
+  // 游戏 fixedRoll 用的 Oo 哈希逐行复刻(bundle 写死盐;离线已与真 Oo 在 500+ 样本串上逐位对过)
+  var PCT_OO_SALT = [24348, 41597, 15337, 49222];
+  function pctOo(S){
+    var Re = 1779033703 ^ (PCT_OO_SALT[0] << 16 | PCT_OO_SALT[1]);
+    var Be = 3144134277 ^ (PCT_OO_SALT[2] << 16 | PCT_OO_SALT[3]);
+    for (var Da = 0; Da < S.length; Da++){
+      var wt = S.charCodeAt(Da);
+      Re = Math.imul(Re ^ wt, 2654435761);
+      Be = Math.imul(Be ^ wt, 1597334677);
+    }
+    Re = Math.imul(Re ^ (Re >>> 16), 2246822507) ^ Math.imul(Be ^ (Be >>> 13), 3266489909);
+    Be = Math.imul(Be ^ (Be >>> 16), 2246822507) ^ Math.imul(Re ^ (Re >>> 13), 3266489909);
+    return (4294967296 * (2097151 & Be) + (Re >>> 0)) / 9007199254740992;
+  }
+  function pctFixedRoll(data, seed, key, idx){
+    var t = (isObj(data) && isObj(data.trainer)) ? data.trainer : {};
+    var pre = (t.since == null ? '' : String(t.since)) + ':' + (t.id == null ? '' : String(t.id));
+    return pctOo(pre + '|' + seed + '|' + key + '|' + (idx || 0));
+  }
+  // ctx: { now, cloudUserId, authUserId } —— 后两者由面板从 localStorage 读好传入,纯函数本身不碰存储
+  function auditSaveOnData(data, ctx){
+    ctx = ctx || {};
+    var now = (typeof ctx.now === 'number' && isFinite(ctx.now)) ? ctx.now : Date.now();
+    var items = [];
+    function push(label, level, detail){ items.push({ label: label, level: level, detail: detail }); }
+    function finish(){
+      var danger = 0, warn = 0;
+      items.forEach(function(it){ if (it.level === 'danger') danger++; else if (it.level === 'warn') warn++; });
+      return { items: items, danger: danger, warn: warn };
+    }
+    if (!isObj(data) || !Array.isArray(data.mons)) { push('存档结构', 'danger', '主存档缺失或结构异常,体检中止'); return finish(); }
+    // 自有精灵口径与游戏 ownedMons 一致:主收藏 + 寄养名单 + 地下槽位;蛋单列
+    var owned = [], eggs = [];
+    data.mons.forEach(function(m){ if (isObj(m)) owned.push(m); });
+    if (isObj(data.pension)) {
+      if (Array.isArray(data.pension.mons)) data.pension.mons.forEach(function(pm){ if (isObj(pm) && isObj(pm.mon)) owned.push(pm.mon); });
+      if (Array.isArray(data.pension.eggs)) data.pension.eggs.forEach(function(e){ if (isObj(e)) eggs.push(e); });
+    }
+    if (isObj(data.under) && Array.isArray(data.under.slots)) data.under.slots.forEach(function(sl){ if (sl && Array.isArray(sl.mons)) sl.mons.forEach(function(m){ if (isObj(m)) owned.push(m); }); });
+    function uidTag(m){ return String((m && m.uid) || '?').slice(0, 10); }
+    var stats = isObj(data.stats) ? data.stats : {};
+    // 1) hpMult 残留:游戏只给敌方战斗快照写 hpMult,自有名单出现即旧血池钉痕
+    var hpHit = owned.filter(function(m){ return 'hpMult' in m; });
+    push('hpMult 残留', hpHit.length ? 'danger' : 'ok', hpHit.length
+      ? hpHit.length + ' 只自有精灵带 hpMult(游戏只给敌方快照写这个字段,自有名单出现=旧血池钉定痕迹;例:' + hpHit.slice(0, 3).map(uidTag).join(',') + ')。用战斗页「交换前清理血量」清'
+      : '自有精灵无一带 hpMult');
+    // 2) statMult 残留:载入净化会删它,文件里还在=未经游戏加载的外部写入
+    var smHit = owned.filter(function(m){ return 'statMult' in m; });
+    push('statMult 残留', smHit.length ? 'danger' : 'ok', smHit.length
+      ? smHit.length + ' 只自有精灵带 statMult(游戏载入时会删掉它,文件里还在说明是绕过加载的外部写入;例:' + smHit.slice(0, 3).map(uidTag).join(',') + ')'
+      : '自有精灵无一带 statMult');
+    // 3) 越界数值:游戏自己的钳制/净化到不了的值
+    var oob = [];
+    owned.forEach(function(m){
+      if (typeof m.level === 'number' && m.level > 100) oob.push('等级 ' + m.level + '(' + uidTag(m) + ')');
+      if (typeof m.rank === 'number' && m.rank > 5) oob.push('阶 ' + m.rank + '>5(' + uidTag(m) + ')');
+      if ('taste' in m) {
+        if (!isObj(m.taste)) oob.push('taste 结构非法(' + uidTag(m) + ')');
+        else {
+          var mx = -1;
+          (function rec(o){ if (typeof o === 'number') { if (o > mx) mx = o; } else if (isObj(o)) Object.keys(o).forEach(function(k){ rec(o[k]); }); })(m.taste);
+          if (mx > 25) oob.push('口味点数 ' + mx + '>25(' + uidTag(m) + ')');
+        }
+      }
+    });
+    eggs.forEach(function(e){ if (typeof e.hatchAt === 'number' && typeof e.laidAt === 'number' && e.hatchAt > e.laidAt + 240 * 60000 + 1000) oob.push('蛋孵化时刻超 240 分钟上限(' + uidTag(e) + ')'); });
+    push('越界数值', oob.length ? 'danger' : 'ok', oob.length
+      ? oob.slice(0, 4).join(';') + (oob.length > 4 ? ' 等共 ' + oob.length + ' 处' : '') + '——都超出游戏硬顶(等级 100/口味 25/阶 5/孵化 240 分钟),游戏自己的钳制到不了,只可能是外部写入'
+      : '等级/阶/口味点数/蛋孵化时刻都在游戏硬顶内');
+    // 4) 蛋 shiny 预写字段:原版造蛋从不预写,外部盖章才有(便签自己的蛋闪率功能也会写)
+    var esHit = eggs.filter(function(e){ return 'shiny' in e; });
+    push('蛋 shiny 字段', esHit.length ? 'warn' : 'ok', esHit.length
+      ? esHit.length + ' 颗蛋带 shiny 预写字段:原版造蛋从不预写,是外部盖章(便签的蛋闪率功能也写这个);这类蛋孵出的精灵会缺 ek 出身标记(见下一项)'
+      : '蛋上无 shiny 预写字段');
+    // 5) 孵化出身缺链:自然孵化必写 ek,egg=true 却没 ek 的是被盖章/生成的
+    var noek = owned.filter(function(m){ return m.egg && !Number.isInteger(m.ek); });
+    push('孵化出身缺链', noek.length ? 'warn' : 'ok', noek.length
+      ? noek.length + ' 只标了孵化出身(egg)却没有种子序号(ek):自然孵化必写 ek,缺了的是被盖章蛋孵出或外部生成(例:' + noek.slice(0, 3).map(uidTag).join(',') + ')'
+      : '孵化出身的精灵都带 ek 种子序号');
+    // 6) 孵化异色复算:带 ek 的按种子公式逐只重算,本地孵化的应当全对得上
+    var checked = 0, mism = [], mismSrv = [];
+    owned.forEach(function(m){
+      if (!Number.isInteger(m.ek)) return;
+      checked++;
+      var rate = (m.esp ? Math.max(+m.esp === 2 ? 1 / 16 : 0.1, 1 / 512) : 1 / 512) * (m.ebx ? 2 : 1);
+      var pred = pctFixedRoll(data, 'egg', m.ek, 0) < rate;
+      if (pred !== !!m.shiny) { if ('es' in m || 'esig' in m) mismSrv.push(m); else mism.push(m); }
+    });
+    push('孵化异色复算', mism.length ? 'danger' : (mismSrv.length ? 'warn' : 'ok'), checked
+      ? '已按游戏种子公式复算 ' + checked + ' 只带 ek 的孵化精灵:' + (mism.length ? mism.length + ' 只对不上(出身被动过;例:' + mism.slice(0, 3).map(uidTag).join(',') + ')' : '本地孵化的全对得上') + (mismSrv.length ? ';另有 ' + mismSrv.length + ' 只服务器开蛋的与本地公式不一致(esig 验不了签,仅提示不判死)' : '')
+      : '没有带 ek 的孵化精灵可复算');
+    // 7) 闪光统计:自有异色数 vs 对战/孵化/号龄(经验线,不是游戏硬顶)
+    var battles = +stats.battles || 0, hatched = +stats.hatched || 0;
+    var shinyOwned = owned.filter(function(m){ return !!m.shiny; }).length;
+    var trials = battles + hatched;
+    var ageDays = (isObj(data.trainer) && typeof data.trainer.since === 'number') ? Math.max(0, (now - data.trainer.since) / 86400000) : null;
+    var lvl7 = 'ok', d7 = '自有异色 ' + shinyOwned + ' 只 / 对战 ' + battles + ' 场 / 孵化 ' + hatched + ' 只' + (ageDays != null ? ' / 号龄 ' + ageDays.toFixed(1) + ' 天' : '') + ',量级与真人运气不冲突';
+    if (shinyOwned >= 10 && trials === 0) { lvl7 = 'danger'; d7 = '一场没打、一颗没孵,却有 ' + shinyOwned + ' 只异色——统计上不可能'; }
+    else if (shinyOwned >= 10 && trials > 0 && shinyOwned / trials > 0.25) { lvl7 = 'danger'; d7 = '自有异色 ' + shinyOwned + ' 只,对战+孵化共 ' + trials + ' 次——四分之一以上全是异色,真人统计上不可能(满闪+新号就是栽在这组比值上)'; }
+    else if (shinyOwned >= 10 && ageDays != null && ageDays < 1) { lvl7 = 'danger'; d7 = '号龄不到 1 天已有 ' + shinyOwned + ' 只异色,统计上不可能'; }
+    else if (shinyOwned > battles / 100 + hatched / 20 + 15) { lvl7 = 'warn'; d7 = '自有异色 ' + shinyOwned + ' 只,相对对战 ' + battles + ' / 孵化 ' + hatched + ' 偏多(按自然率留了很大富余仍超),留意别再涨太快'; }
+    push('闪光统计', lvl7, d7);
+    // 8) 金币/道具量级:游戏无硬顶,以下只是经验线
+    var w8 = [];
+    if (typeof data.money === 'number' && data.money > 10000000000) w8.push('金币 ' + data.money + ' 超经验线 100 亿');
+    if (isObj(data.items)) Object.keys(data.items).forEach(function(k){ if (typeof data.items[k] === 'number' && data.items[k] > 9999) w8.push('道具 ' + k + ' ×' + data.items[k] + ' 超经验线 9999'); });
+    push('金币/道具量级', w8.length ? 'warn' : 'ok', w8.length
+      ? w8.slice(0, 4).join(';') + (w8.length > 4 ? ' 等' : '') + '——游戏本身没有硬顶,这是经验线,超了不等于非法,只是扎眼'
+      : '金币与单种道具都在经验线内(100 亿 / 9999)');
+    // 9) 图鉴虚增:按 v1.0.38 口径比 dex/seen/seenShiny 键数与真实收藏(放生也会留登记,只作可疑)
+    var ownInfo = ownedSpeciesOf(data);
+    var ownedN = Object.keys(ownInfo.owned).length;
+    var dexKeys = isObj(data.dex) ? Object.keys(data.dex).length : 0;
+    var seenKeys = isObj(data.seen) ? Object.keys(data.seen).length : 0;
+    var ssKeys = isObj(data.seenShiny) ? Object.keys(data.seenShiny).length : 0;
+    var actSS = Object.keys(actualSeenShinyOf(data, EVO_FROM_FALLBACK)).length;
+    var w9 = [];
+    if (dexKeys > ownedN) w9.push('dex 登记 ' + dexKeys + ' 种 > 现存收藏 ' + ownedN + ' 种(多 ' + (dexKeys - ownedN) + ')');
+    if (seenKeys > ownedN) w9.push('seen ' + seenKeys + ' > 收藏 ' + ownedN + '(多 ' + (seenKeys - ownedN) + ')');
+    if (ssKeys > actSS) w9.push('seenShiny ' + ssKeys + ' > 按真实异色重算 ' + actSS + '(多 ' + (ssKeys - actSS) + ')');
+    push('图鉴虚增', w9.length ? 'warn' : 'ok', w9.length
+      ? w9.join(';') + '——放生过的精灵也会留登记,差值本身不等于造假;若没放生过这么多,就是一键解锁的产物(图鉴页有「改回实际」)'
+      : 'dex/seen/seenShiny 与真实收藏对得上');
+    // 10) 计数器自洽:wildN、pension.laid、uid 重复与 uid 时间戳↔caughtAt 耦合
+    var d10 = [], w10 = [];
+    var seenUid = {}, dupUid = 0;
+    owned.forEach(function(m){ if (typeof m.uid === 'string') { if (seenUid[m.uid]) dupUid++; seenUid[m.uid] = 1; } });
+    if (dupUid) d10.push('uid 重复 ' + dupUid + ' 例(同一只精灵出现两次,复制/生成个体的破绽)');
+    var timeBad = 0;
+    owned.forEach(function(m){
+      if (typeof m.uid !== 'string' || typeof m.caughtAt !== 'number' || m.uid.length < 12) return;
+      if (!(m.caughtAt > 1577836800000 && m.caughtAt < now + 86400000)) return;
+      var okTs = false;
+      for (var suf = 4; suf <= 10 && !okTs; suf++) {
+        var pre = m.uid.slice(0, m.uid.length - suf);
+        if (!/^[0-9a-z]+$/.test(pre)) continue;
+        var t = parseInt(pre, 36);
+        if (isFinite(t) && t > 1577836800000 && Math.abs(t - m.caughtAt) <= 120000) okTs = true;
+      }
+      if (!okTs) timeBad++;
+    });
+    if (timeBad) w10.push(timeBad + ' 只精灵的 uid 时间戳前缀与 caughtAt 对不上(外部生成个体的典型破绽;启发式检查,个别误报可能)');
+    if (typeof data.wildN === 'number' && data.wildN < 0) d10.push('wildN 为负数');
+    if (!Number.isFinite(data.wildN)) w10.push('wildN 缺失/非数字(游戏会按对战数重建,仅提示)');
+    var laid = isObj(data.pension) ? data.pension.laid : undefined;
+    if (typeof laid === 'number' && typeof stats.hatched === 'number' && laid < stats.hatched) d10.push('下蛋计数 pension.laid(' + laid + ') < 已孵化数(' + stats.hatched + '),计数器自相矛盾');
+    push('计数器自洽', d10.length ? 'danger' : (w10.length ? 'warn' : 'ok'), (d10.concat(w10).length ? d10.concat(w10).join(';') : 'wildN / 下蛋计数 / uid 无矛盾'));
+    // 11) 外来档绑定态:本地云记录用户 vs 当前登录用户
+    if (ctx.cloudUserId && ctx.authUserId) {
+      if (String(ctx.cloudUserId) === String(ctx.authUserId)) push('外来档绑定态', 'ok', '本地云存档记录的用户与当前登录用户一致');
+      else push('外来档绑定态', 'danger', '本地云存档记录的用户与当前登录的不是同一个人——这份档是外来档绑定态,同步上去有出事风险');
+    } else if (ctx.cloudUserId || ctx.authUserId) {
+      push('外来档绑定态', 'warn', '只读到一边的用户 id(云记录' + (ctx.cloudUserId ? '有' : '无') + ' / 登录' + (ctx.authUserId ? '有' : '无') + '),无法比对');
+    } else {
+      push('外来档绑定态', 'na', '没读到云存档记录与登录信息(未登录或没用过云存档),本地无从比对');
+    }
+    // 12) 便签残留字段:__pct* 深扫(蛋上的 __pct 盖章标记是已知一例)
+    var pctPaths = [], pctCount = 0;
+    (function rec(node, path, depth){
+      if (depth > 6 || !isObj(node)) return;
+      if (Array.isArray(node)) { for (var i = 0; i < node.length; i++) rec(node[i], path + '[' + i + ']', depth + 1); return; }
+      Object.keys(node).forEach(function(k){
+        if (k.indexOf('__pct') === 0) { pctCount++; if (pctPaths.length < 5) pctPaths.push(path + '.' + k); }
+        else rec(node[k], path + '.' + k, depth + 1);
+      });
+    })(data, '存档', 0);
+    push('工具残留字段', pctCount ? 'warn' : 'ok', pctCount
+      ? '存档里有 ' + pctCount + ' 处 __pct* 字段(工具自己的写入痕迹):' + pctPaths.join(', ') + (pctCount > pctPaths.length ? ' 等' : '')
+      : '存档里没有 __pct* 残留字段');
+    // 服务器侧:本地原理上查不到,明示不省略
+    push('服务器侧数据', 'na', '本地查不到、无从判断:①服务器登记的训练家身份与历史存档指纹序列 ②esig 签名真伪 ③世界墙/交易/好友的服务器侧记录 ④账号封禁状态(只能登录时看回调)——这四项体检覆盖不到');
+    return finish();
+  }
+  /*__AUDIT_END__*/
+
   function findSaveTabSources(){
     var out = [];
     state.sources.forEach(function(s, idx){
@@ -1288,6 +1471,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>时段强制(白天 / 夜晚)<br><small style="color:#8fa0bd">有些物种、神兽只在夜晚(或白天)的遇敌表里。加载前补丁掐住游戏唯一的时段判定(状态行看「时段补丁:已打上」):强制后遇敌立即按所选时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上。判定只读本地时钟、不写存档,强制值只存便签设置;天气另有下一行开关;洞窟/室内场景游戏按室内处理、与时段无关。默认跟随系统</small></span><span><button id="btnPhaseAuto">跟随系统</button> <button id="btnPhaseDay">强制白天</button> <button id="btnPhaseNight">强制夜晚</button></span></div>'
   +   '<div class="row"><span>天气强制(全 10 种 + 晴天)<br><small style="color:#8fa0bd">天气是纯客户端的确定性生成(地点气候表 × 每小时时段槽哈希),不是服务器下发。加载前补丁掐住当前天气的唯一出口 WEATHER.current(遇敌条件、属性倍率、天气伤害全走它;状态行看「天气补丁:已打上」):枚举以游戏源码 CONFIG.WEATHER.TYPES 为准共 10 种,外加无天气的晴天;雨系代码里只有小雨(rain)与暴雨(storm)两档,没有独立的「大雨」,不编造。强制只改当前天气,未来时段的预报仍按系统生成;地点自带写死天气与室内无天气排在强制之前(与游戏自带覆盖同优先级)。不写存档,默认跟随系统</small></span><span><button id="btnWxAuto">跟随系统</button> <button id="btnWxClear">晴天</button> <button id="btnWxSun">大晴天</button> <button id="btnWxRain">小雨</button> <button id="btnWxStorm">暴雨</button> <button id="btnWxSnow">雪天</button> <button id="btnWxBlizzard">暴风雪</button> <button id="btnWxSand">沙暴</button> <button id="btnWxAsh">火山灰</button> <button id="btnWxFog">雾</button> <button id="btnWxBreeze">微风</button> <button id="btnWxGale">大风</button></span></div>'
   +   '<div class="row"><span>季节强制(仅合众地区)<br><small style="color:#8fa0bd">游戏有季节系统但只在合众(Unova)地区启用:按日期每 3 天轮一季,季节键会进遇敌条件、并决定四季鹿/萌芽鹿的季节形态。加载前补丁掐住 DAYTIME.season()(状态行看「季节补丁:已打上」);其他地区游戏本身不读季节,强制无效果;季节结束日的显示仍按系统周期。不写存档,默认跟随系统</small></span><span><button id="btnSnAuto">跟随系统</button> <button id="btnSnSpring">春</button> <button id="btnSnSummer">夏</button> <button id="btnSnAutumn">秋</button> <button id="btnSnWinter">冬</button></span></div>'
+  +   '<div class="row"><span>指定遇怪(下一只野外)<br><small style="color:#8fa0bd">填图鉴编号点「指定下一只」:加载前补丁掐住普通野外遇敌唯一的池抽点(状态行看「指定遇怪补丁:已打上」),下一场普通野外遇敌就出这只,等级沿用池里抽到的等级。一次性:生效后自动解除,面板日志会报一行。漫游神兽/活动/传说专区/异象/剧情战不走这个池,不会被消费,指定保持待命。池外物种也能指定(游戏自己的幻兽/漫游也有本地点出池外种的合法记录);编号必须是图鉴里有的(1-649),不存在的编号游戏会出错,面板会拦。捕获记录与自然捕获同构;异色捕获会进云端世界墙广播,指定+闪率同开时注意</small></span><span><input type="number" id="amtForceId" min="1" max="649" placeholder="编号" style="width:64px"> <button id="btnForceWild">指定下一只</button> <button id="btnForceCancel">取消</button></span></div>'
   +   '<div class="row"><span>战斗经验倍率 + 直升100<br><small style="color:#8fa0bd">经验倍率走游戏自己的升级流——加载前补丁掐住主战斗引擎唯一的 gainXp 发放点(野外/训练师/道馆/联盟,状态行看「经验补丁:已打上」),把每场实发经验乘上倍率,升级/进化/章节上限都由游戏原生流程走,不直接改等级字段,存档不留非法值。倍率只存便签设置,点后立即生效,默认关(×1)。地下通道结算、吃糖、团战(服务器记账)不在此覆盖内。行末「直升100」(v1.0.47 应用户要求恢复 v1.0.45 的老按钮):一次性快速通道,只升出战队伍(team 名单内)、写回存档立即刷新,电脑里和其他地区的不动;与倍率互不影响,点了不改变倍率设置</small></span><span><button id="btnXp1">关</button> <button id="btnXp8">×8</button> <button id="btnXp10">×10</button> <button id="btnXp20">×20</button> <button id="btnLv">直升100</button></span></div>'
   +   '<div class="row"><span>交换前清理血量<br><small style="color:#8fa0bd">一键关掉无限生命并清掉被钉过的 hpMult/hp,刷新后血量恢复正常满血,拿去交换/挂单看不出改过。必须在你玩的那个标签里点、且只留一个游戏标签(别的标签里无限生命开着会把全队重新钉上)。想恢复无限生命:重新打开上面开关并刷新一次</small></span><button id="btnCleanHp">执行清理</button></div>'
   + '</div>'
@@ -1320,6 +1504,8 @@ function pctAdvMain(){
   +   '<div class="row"><span>导出备份(下载文件)</span><button id="btnBackup">导出</button></div>'
   +   '<div class="row"><span>恢复首次改值前的自动备份</span><button id="btnRestore">恢复</button></div>'
   +   '<div class="row"><span>导入备份文件(覆盖当前存档)<br><small style="color:#8fa0bd">选导出的 pokecatch-backup.json;只导入存档本体,不动当前账号登录;导入前自动备份当前档</small></span><button id="btnImport">导入</button></div>'
+  +   '<div class="row"><span>存档体检(只读,不改任何数据)<br><small style="color:#8fa0bd">逐项查 12 类本地风险标记:hpMult/statMult 残留、越界数值、蛋盖章字段、孵化出身缺链与异色种子复算、闪光统计、金币/道具经验线、图鉴虚增、计数器自洽、外来档绑定、便签残留字段。纯读取:不写存档、不触发守卫;服务器侧四项(登记身份/签名/墙与交易记录/封禁状态)本地查不到,会明示</small></span><button id="btnAudit">开始体检</button></div>'
+  +   '<pre id="auditOut" style="white-space:pre-wrap;word-break:break-all;font-size:10px;background:#0d1119;border:1px solid #232b40;border-radius:8px;padding:6px;max-height:260px;overflow:auto"></pre>'
   +   '<input type="file" id="pctFile" accept=".json,application/json" style="display:none">'
   +   '<p style="color:#8fa0bd;font-size:11px">' + VERSION + ' 守卫模式:改值后游戏落盘也覆盖不掉，自动刷新生效。白屏已查明是双存档冲突+另一标签页死循环,不是图鉴条目搞的,所以图鉴解锁已重新开放(解锁前自动备份)。高级数值表:全部数字字段可直接改,但没有游戏的封顶保护——等级硬上限 100(填超会被钳回),金币/道具超经验线(100 亿/9999)会先弹确认。</p>'
   +   '<div style="margin:6px 0"><input type="text" id="flatSearch" placeholder="搜索字段名，如 money / exp / hp…"></div>'
@@ -1537,6 +1723,22 @@ function pctAdvMain(){
     log(v ? '季节强制:' + v + '(仅合众地区生效)' : '季节跟随系统:按日期每 3 天轮换');
   }
   [['btnSnAuto', ''], ['btnSnSpring', 'spring'], ['btnSnSummer', 'summer'], ['btnSnAutumn', 'autumn'], ['btnSnWinter', 'winter']].forEach(function(pair){ $(pair[0]).addEventListener('click', function(){ setSeasonMode(pair[1]); }); });
+  // v1.0.49 指定遇怪:一次性下达,不进 __pctToggles、不走 __pctRandom 状态重发(重发会把已消费的指定重新武装)。
+  // 经 __pctCmd 交给页面钩子存着,下一场普通野外遇敌生成时被 __pctForceApply 消费;生效时钩子打 data-pct-forced,底部轮询打日志。
+  var forcePending = null, lastForcedAttr = '';
+  $('btnForceWild').addEventListener('click', function(){
+    var id = parseInt(($('amtForceId').value || ''), 10);
+    if (!(id > 0) || id > 649) { log('指定遇怪:先填图鉴编号(1-649,必须是图鉴里有的物种,不存在的编号游戏会出错)'); return; }
+    forcePending = { id: id };
+    try { window.postMessage({ __pctCmd: { kind: 'forceWild', id: id } }, '*'); } catch(e){}
+    log('指定遇怪已待命:下一场普通野外遇敌将出 #' + id + '(等级沿用池里抽到的;漫游/活动/剧情/异象战不消费,指定保持待命)。生效后自动解除');
+  });
+  $('btnForceCancel').addEventListener('click', function(){
+    if (!forcePending) { log('指定遇怪:当前没有待命的指定'); return; }
+    forcePending = null;
+    try { window.postMessage({ __pctCmd: { kind: 'forceWild', id: 0 } }, '*'); } catch(e){}
+    log('指定遇怪已取消');
+  });
   $('btnLv').addEventListener('click', function(){
     // v1.0.18 快速通道:复刻第一次成功(13:13)的条件——那次是游戏没在跑时改好、再全新加载读档,敌方快照每场战斗重新生成所以对手没被升。
     // 失败样本的共同点是游戏运行中改档:内存旧档的自动存档与云上传轮番覆盖,且云同步按 updatedAt 比较会让旧云档胜出。
@@ -1711,6 +1913,31 @@ function pctAdvMain(){
   $('btnBackup').addEventListener('click', function(){ backup(); log('备份文件已下载'); });
   $('btnRestore').addEventListener('click', function(){ restoreAutoBackup(log); });
   $('btnImport').addEventListener('click', function(){ var f=$('pctFile'); if(f){ f.value=''; f.click(); } });
+  // v1.0.49 存档体检:纯只读——只读存档快照与两个用户 id 做比对,不调用 guardedApply/writeBack,不写任何存储。
+  $('btnAudit').addEventListener('click', function(){
+    rescan().then(function(){
+      var data = null;
+      state.sources.forEach(function(s){ if (!data && s.kind === 'local' && isObj(s.data) && Array.isArray(s.data.mons) && isObj(s.data.dex)) data = s.data; });
+      if (!data) { try { data = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch(e){} }
+      if (!isObj(data) || !Array.isArray(data.mons)) { log('存档体检:没找到主存档,先进游戏一次或点「扫描」再试'); return; }
+      var cloudUserId = null, authUserId = null;
+      try { var cu = JSON.parse(localStorage.getItem('pokecatch-cloud-user') || 'null'); if (cu && cu.user) cloudUserId = String(cu.user); } catch(e){}
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf('sb-') === 0 && /-auth-token$/.test(k)) { var sess = JSON.parse(localStorage.getItem(k) || 'null'); if (sess && sess.user && sess.user.id) { authUserId = String(sess.user.id); break; } }
+        }
+      } catch(e){}
+      var r = auditSaveOnData(data, { now: Date.now(), cloudUserId: cloudUserId, authUserId: authUserId });
+      var icon = { ok: '🟢', warn: '🟡', danger: '🔴', na: '⚪' };
+      var lines = r.items.map(function(it){ return (icon[it.level] || '⚪') + ' ' + it.label + ' —— ' + it.detail; });
+      var verdict = r.danger ? '结论:有 ' + r.danger + ' 项危险标记' + (r.warn ? '、' + r.warn + ' 项可疑' : '') + ' —— 先别拿这份档去交易/同步,逐项看上面说明'
+        : (r.warn ? '结论:没有危险标记,有 ' + r.warn + ' 项可疑 —— 多数是经验线/痕迹提示,结合说明判断' : '结论:本地能查的全过 —— 但服务器侧四项查不到,不等于账号一定安全');
+      lines.push(verdict);
+      var out = $('auditOut'); if (out) out.textContent = lines.join('\n');
+      log('存档体检完成(只读,未改任何数据):' + verdict);
+    });
+  });
   $('pctFile').addEventListener('change', function(){ if(this.files && this.files[0]) importBackupFile(this.files[0], log); });
 
   // 进阶(v1.0.34):升阶/口味在页面本体里调游戏原生接口,面板经 postMessage 发命令、收日志
@@ -1751,9 +1978,9 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。');
   log(hookStatusText());
-  setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); }, 2000);
+  setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); var fa = document.documentElement.getAttribute('data-pct-forced'); if (fa && fa !== lastForcedAttr) { lastForcedAttr = fa; var fid = fa.split('@')[0]; if (forcePending && String(forcePending.id) === fid) { forcePending = null; log('指定遇怪已生效:#' + fid + ' 已指定到刚才那场野外遇敌,指定自动解除'); } } }, 2000);
   doScan();
   }
   if (document.body) boot(); else document.addEventListener('DOMContentLoaded', boot);
