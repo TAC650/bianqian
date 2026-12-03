@@ -32,7 +32,7 @@
   v1.0.45(2026-12-03,游戏更新 app.6cf4932077.js 适配):其余五处补丁(闪率1/捕获1/孵蛋2/无敌1/模块1)原样命中,只坏了战斗加速——新包里速度取值函数与等待函数双双改名(ie/je/G/V→ce/De/X/Y),旧模式把等待函数名 G=t=>V 写死、命中 0,v1.0.44「变量名换了也能打上」的说法只对了取值函数名、不对等待函数名。修:速度模式改成全捕获组 const <名>=()=><冒险>.speed(),<等>=t=><等2>(t/<名>())(新旧两包各命中恰 1),改写其余部分不变;test-bundle-patch/test-speed 同步改,落点断言改按本包自己的变量名推导,不再写死 ie/je。离线验:六处补丁在新包上命中 1/1/2/1/1/1、改后整包解析通过,原五套测试复跑全过。实机待验同 v1.0.44。
   v1.0.46(2026-12-03,用户拍板两项安全化改造):①闪率硬顶 30%——起因:用户的朋友用便签在新号把闪率拉满 100%、刚玩即被封(满闪+新号=统计上不可能,是已知最快触发封号的组合)。野外闪率与蛋闪率改为全程钳死 ≤30:面板输入框 max=30 且回填钳后值、__pctToggles 恢复时钳(clampPct30)、sendRandomState 发送时钳、页面门控收到 shinyPct 再钳一层、patchEggsOnData 读取处按 SHINY_CAP 钳;存量 >30 的设置(蛋闪旧默认 50)恢复时自动压回 30,蛋闪默认值改 30;30 以下照常可调。②下线「出战队伍直升 Lv.100」:删战斗页按钮、快速通道 handler、levelUpTeamOnData 与无调用的旧 actLevelUp;改为战斗经验倍率(关/×8/×10/×20,state.xpMult 进 __pctToggles 持久化,恢复只认 8/10/20)。做法走加载前补丁第七处:查 bundle(app.6cf4932077)定案——.gainXp( 全包仅 2 处:主战斗引擎 Zn 的 rs=p.gainXp(mt,$t)(野外/训练师/道馆/联盟全队按出战/伙伴/增益分配,离线模拟共用同一函数;金币走 p.earn 独立路径)与地下通道结算 s.gainXp(Ps,gs)(按层预结算的 res.xp)。只改 Zn 那处:用「gainXp 调用 + 紧跟 push({type:"xp",uid:同名.uid,amount:同名?0:Math.round(同名)」的结构式(变量名全捕获组+反向引用,新旧两包各命中恰 1)把实发经验与事件 amount 同步乘 ((window.__pctXp&&window.__pctXp())||1);地下通道那处不碰,吃糖/神奇糖果/伙伴糖走 gainXp 定义(Us)内部的其他调用点、不在命名空间调用面上,也不受影响;团战无 gainXp 调用点(服务器记账)。升级/进化/章节上限全走游戏原生 gainXp 流程,不直接改 level 字段,存档不留非法值;倍率只存便签设置,关=×1 原样。状态行加「经验补丁」(data-pct-patchxp,命中恰 1)。离线验:test-bundle-patch 七处命中 1/1/2/1/1/1/1(新旧两包)、改后整包解析通过;test-v1036/v1038/hatch/import 仍按惯例验 v1.0.43 冻结文件,未动。实机待验:面板选 ×10 打一场野外看经验涨幅与升级是否跟上、闪率填 100 应被压回 30。
   v1.0.47(2026-12-03,用户要求):恢复「直升100」——v1.0.46 下线的出战队伍直升 Lv.100 应用户要求加回,放在战斗页经验倍率行行末(×20 之后)作一次性按钮,实现原样恢复 v1.0.45 的快速通道:levelUpTeamOnData 只认存档 team 的 uid 名单(v1.0.36 口径,电脑里/其他地区/寄养不碰,读不到名单直接取消、绝不退回全升),updatedAt 拨快 120 秒、守卫 byKey 兜底、150ms 内写回刷新,面板日志行同 v1.0.45。按钮与经验倍率互不影响:点它不改 state.xpMult 的持久化设置,倍率按钮照常独立工作。闪率硬顶 30 与七处加载前补丁一字未动。离线验:test-bundle-patch 的直升下线断言改为新规格(按钮在经验行 ×20 之后、levelUpTeamOnData 定义与 btnLv handler 在位、队伍口径),其余测试复跑全过。实机待验:点「直升100」后出战队伍满级、电脑里非队伍精灵等级不变。
-  v1.0.48(2026-12-03,用户要求「加个早上与晚上功能,像有些晚上才出现的神兽」):时段强制——跟随系统/强制白天/强制夜晚。查 bundle(app.6cf4932077)定案:时段是纯本地时钟判定,a.DAYTIME 模块里唯一的咽喉 K()——游戏自带覆盖 h 最优先,其次剧情章节强制白天,最后按本地小时算(≥20 或 <8 夜晚、≥10 白天、8-10 清晨);遇敌生成全走它(物种权重 weight()、场景 phase().key、昼夜性 diurnal() 都只认 K() 这一个判定);时段不进存档,覆盖变量 h 只是模块闭包里的内存值、刷新即失,游戏甚至自带 DAYTIME.force(key) 覆盖 API(本包内零调用,优先级口径与本补丁一致)。做法走加载前补丁第八处:结构式改写 K 的定义(变量名全捕获组+反向引用,新旧两包各命中恰 1),门控 window.__pctPhase 返回 "day"/"night" 时先于一切取对应时段下标,未设或其他值时原三段逻辑逐字保留、行为与原版一致;天气(下雨)是独立的 WEATHER 模块,不碰;强制值只存便签设置(__pctToggles 的 phaseMode),不写存档任何字段。面板战斗页加「时段」行三按钮(跟随系统/强制白天/强制夜晚),点后遇敌立即按新时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上;洞窟/室内场景游戏按室内处理、与时段无关。状态行加「时段补丁」(data-pct-patchphase,命中恰 1)。离线验:test-bundle-patch 八处命中 1/1/2/1/1/1/1/1(新旧两包)、改后整包解析通过、K 语义桩测 7 分支全对(未设走时钟/剧情/游戏覆盖原样、强制夜晚压过剧情白天、强制白天压过游戏覆盖、非法值回落)。实机待验:大白天点强制夜晚,看顶部时段变夜晚、夜晚限定物种进遇敌;切回跟随系统恢复本地时钟。
+  v1.0.48(2026-12-03,用户要求「加个早上与晚上功能,像有些晚上才出现的神兽」):时段强制——跟随系统/强制白天/强制夜晚。查 bundle(app.6cf4932077)定案:时段是纯本地时钟判定,a.DAYTIME 模块里唯一的咽喉 K()——游戏自带覆盖 h 最优先,其次剧情章节强制白天,最后按本地小时算(≥20 或 <8 夜晚、≥10 白天、8-10 清晨);遇敌生成全走它(物种权重 weight()、场景 phase().key、昼夜性 diurnal() 都只认 K() 这一个判定);时段不进存档,覆盖变量 h 只是模块闭包里的内存值、刷新即失,游戏甚至自带 DAYTIME.force(key) 覆盖 API(本包内零调用,优先级口径与本补丁一致)。做法走加载前补丁第八处:结构式改写 K 的定义(变量名全捕获组+反向引用,新旧两包各命中恰 1),门控 window.__pctPhase 返回 "day"/"night" 时先于一切取对应时段下标,未设或其他值时原三段逻辑逐字保留、行为与原版一致;天气是独立的 WEATHER 模块(其强制见本条后半);强制值只存便签设置(__pctToggles 的 phaseMode),不写存档任何字段。面板战斗页加「时段」行三按钮(跟随系统/强制白天/强制夜晚),点后遇敌立即按新时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上;洞窟/室内场景游戏按室内处理、与时段无关。状态行加「时段补丁」(data-pct-patchphase,命中恰 1)。天气同日追加(用户竞品对齐,并纠正口径:天气不止晴雨):查 WEATHER 模块定案——当前天气的唯一咽喉是导出的 current(函数 E),遇敌条件集、encounterMult、damageMult、hours 全走它;天气本体由「地点气候表 × 每小时时段槽(SLOT_MS=36e5)的 FNV 哈希」确定性生成(纯客户端、非服务器、非真随机),其上叠剧情章节天气与漫游神兽天气两层,最上是模块自带覆盖变量 h 与 force API(零调用,口径 h="clear"→无天气、其余键直用),地点自带 weather 字段与室内判定排在覆盖层之前。天气枚举以 CONFIG.WEATHER.TYPES 为准共 10 种:rain/storm/sun/sand/snow/ash/fog/blizzard/breeze/gale,外加无天气(null,界面显示晴空)——面板「天气」一行给全:跟随系统/晴天(clear)/大晴天(sun)/小雨(rain)/暴雨(storm)/雪天(snow)/暴风雪(blizzard)/沙暴(sand)/火山灰(ash)/雾(fog)/微风(breeze)/大风(gale);代码里雨系只有 rain 与 storm 两档,没有独立的「大雨」键,不编造;bundle 里也没有中文天气名(原文为法语),按钮中文名按枚举键对应译出。补丁第九处掐 E 的覆盖层位置加门控 __pctWx(任意枚举键直通、"clear"→无天气、未设→原逻辑逐字不变),地点写死天气与室内仍优先(与游戏自带覆盖同优先级);未来时段预报(forecast/changes/hours 的未来槽)仍按系统生成,只有当前天气被强制。季节同日追加:游戏确有季节系统、但仅合众(Unova)地区启用——DAYTIME.season() 按 UTC 日期每 3 天轮一季(春→夏→秋→冬),季节键进遇敌条件集、且决定四季鹿/萌芽鹿的季节形态;咽喉是 season 导出函数(自带覆盖 be 与 forceSeason,零调用),补丁第十处加门控 __pctSeason(spring/summer/autumn/winter),面板「季节」一行:跟随系统/春/夏/秋/冬;非合众地区游戏本身不读季节、强制无效果;季节结束日显示(seasonUntil)仍按系统周期。状态行加「天气补丁」「季节补丁」(data-pct-patchwx/data-pct-patchseason,各命中恰 1)。时段/天气/季节三件套都不写存档。离线验:test-bundle-patch 十处命中 1/1/2/1/1/1/1/1/1/1(新旧两包)、改后整包解析通过、K 语义桩测 7 分支全对(未设走时钟/剧情/游戏覆盖原样、强制夜晚压过剧情白天、强制白天压过游戏覆盖、非法值回落)、天气 E 桩测 9 分支全对(强制雨/暴/雪直通、晴天→无天气、未设走剧情层与游戏覆盖、地点写死与室内优先)、季节桩测 5 分支全对(四季直通、未设走日期轮换与游戏覆盖、非法值回落)。实机待验:天气切暴雨/雪天看当前天气与遇敌倍率变化、季节到合众章节试四季;时段:大白天点强制夜晚,看顶部时段变夜晚、夜晚限定物种进遇敌;切回跟随系统恢复本地时钟。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -58,7 +58,7 @@
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
   var VERSION = '1.0.48';
-  var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random };
+  var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random };
   // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
   var SHINY_CAP = 30;
   function clampPct30(v, dflt){ var n = parseInt(v, 10); if (!(n > 0)) n = dflt; return Math.min(SHINY_CAP, Math.max(1, n)); }
@@ -69,7 +69,7 @@
     try {
       var code = '(function(){'
       + 'if (window.__pctHook) return; window.__pctHook = true;'
-      + 'var orig = Math.random; var cap = false; var shiny = 0; var hatchMin = 0; var inv = false; var speedMult = 0; var xpMult = 0; var phaseMode = ""; var calls = 0;'
+      + 'var orig = Math.random; var cap = false; var shiny = 0; var hatchMin = 0; var inv = false; var speedMult = 0; var xpMult = 0; var phaseMode = ""; var wxMode = ""; var seasonMode = ""; var calls = 0;'
       + 'var sampleUntil = 0; var sampleCounts = {}; var sampleTotal = 0;'
       + 'function publishSample(){'
       + '  var keys = Object.keys(sampleCounts).sort(function(a,b){ return sampleCounts[b]-sampleCounts[a]; });'
@@ -81,7 +81,7 @@
       + 'try { document.documentElement.setAttribute("data-pct-hook", "1"); } catch(e){}'
       + 'window.addEventListener("message", function(e){'
       + '  var d = e.data; if (!d) return;'
-      + '  if (d.__pctRandom){ cap = !!d.__pctRandom.capture; shiny = Math.min(30, +d.__pctRandom.shinyPct || 0); hatchMin = +d.__pctRandom.hatchMin || 0; inv = !!d.__pctRandom.inv; speedMult = +d.__pctRandom.speedMult || 0; xpMult = +d.__pctRandom.xpMult || 0; phaseMode = d.__pctRandom.phase || ""; }'
+      + '  if (d.__pctRandom){ cap = !!d.__pctRandom.capture; shiny = Math.min(30, +d.__pctRandom.shinyPct || 0); hatchMin = +d.__pctRandom.hatchMin || 0; inv = !!d.__pctRandom.inv; speedMult = +d.__pctRandom.speedMult || 0; xpMult = +d.__pctRandom.xpMult || 0; phaseMode = d.__pctRandom.phase || ""; wxMode = d.__pctRandom.wx || ""; seasonMode = d.__pctRandom.season || ""; }'
       + '  if (d.__pctSample){ sampleUntil = Date.now() + (d.__pctSample.ms || 8000); sampleCounts = {}; sampleTotal = 0; }'
       + '});'
       + 'window.__pctGate = function(){ try { return shiny > 0 && (orig() * 100 < shiny); } catch(e){ return false; } };'
@@ -91,12 +91,14 @@
       + 'window.__pctSpeedMult = function(){ return speedMult; };'
       + 'window.__pctXp = function(){ return xpMult; };'
       + 'window.__pctPhase = function(){ return phaseMode; };'
+      + 'window.__pctWx = function(){ return wxMode; };'
+      + 'window.__pctSeason = function(){ return seasonMode; };'
       + 'var patchUrl = null; var patchBlob = null; var patchState = "wait";'
       + 'function setPatchAttr(v){ try { document.documentElement.setAttribute("data-pct-patch", v); } catch(e){} }'
       + 'function startPatch(url){'
       + '  if (patchUrl === url || patchState === "ok") return; patchUrl = url;'
       + '  fetch(url).then(function(r){ return r.text(); }).then(function(txt){'
-      + '    var nShiny = 0; var nCap = 0; var nHatch = 0; var nInv = 0; var nPC = 0; var nSpeed = 0; var nXp = 0; var nPhase = 0;'
+      + '    var nShiny = 0; var nCap = 0; var nHatch = 0; var nInv = 0; var nPC = 0; var nSpeed = 0; var nXp = 0; var nPhase = 0; var nWx = 0; var nSeason = 0;'
       + '    var out = txt.replace(/([\\w$]+)\\.fixedRoll\\("wild",([\\w$]+)\\)/g, function(m, o, a){ nShiny++; return "((window.__pctGate&&window.__pctGate())?0:" + o + ".fixedRoll(\\"wild\\"," + a + "))"; });'
       + '    out = out.replace(/for\\(;([\\w$]+)<4&&([\\w$]+)\\(\\)<([\\w$]+);\\)/g, function(m, v, fn, p){ nCap++; return "for(;" + v + "<4&&((window.__pctCap&&window.__pctCap())?0:" + fn + "())<" + p + ";)"; });'
       + '    if (nCap === 0) out = out.replace(/for\\(;([\\w$]+)<4&&Math\\.random\\(\\)<([\\w$]+);\\)/g, function(m, v, p){ nCap++; return "for(;" + v + "<4&&((window.__pctCap&&window.__pctCap())?0:Math.random())<" + p + ";)"; });'
@@ -106,6 +108,8 @@
       + '    out = out.replace(/const ([\\w$]+)=\\(\\)=>([\\w$]+)\\.speed\\(\\),([\\w$]+)=t=>([\\w$]+)\\(t\\/\\1\\(\\)\\)/g, function(m, fn, adv, wf, vf){ nSpeed++; return "const " + fn + "=()=>{var _m=(window.__pctSpeedMult&&window.__pctSpeedMult())||0;return _m>0?_m:" + adv + ".speed();}," + wf + "=t=>" + vf + "(t/" + fn + "())"; });'
       + '    out = out.replace(/([\\w$]+)\\.gainXp\\(([\\w$]+),([\\w$]+)\\);([\\w$]+)\\.push\\(\\{type:\\"xp\\",uid:\\2\\.uid,amount:([\\w$]+)\\?0:Math\\.round\\(\\3\\)/g, function(m, ns, mon, amt, arr, capf){ nXp++; return ns + ".gainXp(" + mon + "," + amt + "*((window.__pctXp&&window.__pctXp())||1));" + arr + ".push({type:\\"xp\\",uid:" + mon + ".uid,amount:" + capf + "?0:Math.round(" + amt + "*((window.__pctXp&&window.__pctXp())||1))"; });'
       + '    out = out.replace(/([\\w$]+)=\\(\\)=>([\\w$]+)\\?([\\w$]+)\\.findIndex\\(([\\w$]+)=>\\4\\.key===\\2\\):([\\w$]+)\\(\\)\\?1:([\\w$]+)\\(\\)/g, function(m, fn, ov, arr, prm, story, clock){ nPhase++; return fn + "=()=>{var _ph=(window.__pctPhase&&window.__pctPhase());return _ph===\\"day\\"||_ph===\\"night\\"?" + arr + ".findIndex(" + prm + "=>" + prm + ".key===_ph):" + ov + "?" + arr + ".findIndex(" + prm + "=>" + prm + ".key===" + ov + "):" + story + "()?1:" + clock + "()}"; });'
+      + '    out = out.replace(/function ([\\w$]+)\\(([\\w$]+)\\)\\{return \\2&&\\2\\.weather!==void 0\\?\\2\\.weather:!\\2\\|\\|([\\w$]+)\\.DAYTIME\\.indoorNode\\(\\2\\)\\?null:([\\w$]+)\\?\\4==="clear"\\?null:\\4:/g, function(m, fn, prm, ns, ov){ nWx++; return "function " + fn + "(" + prm + "){const _wx=(window.__pctWx&&window.__pctWx());return " + prm + "&&" + prm + ".weather!==void 0?" + prm + ".weather:!" + prm + "||" + ns + ".DAYTIME.indoorNode(" + prm + ")?null:_wx===\\"clear\\"?null:_wx?_wx:" + ov + "?" + ov + "===\\"clear\\"?null:" + ov + ":"; });'
+      + '    out = out.replace(/season:([\\w$]+)=>([\\w$]+)\\?([\\w$]+)\\.find\\(([\\w$]+)=>\\4\\.key===\\2\\):\\3\\[Math\\.floor\\(([\\w$]+)\\(\\1\\)\\/3\\)%4\\]/g, function(m, prm, ov, arr, fp, dayFn){ nSeason++; return "season:" + prm + "=>{const _sn=(window.__pctSeason&&window.__pctSeason());return _sn===\\"spring\\"||_sn===\\"summer\\"||_sn===\\"autumn\\"||_sn===\\"winter\\"?" + arr + ".find(" + fp + "=>" + fp + ".key===_sn):" + ov + "?" + arr + ".find(" + fp + "=>" + fp + ".key===" + ov + "):" + arr + "[Math.floor(" + dayFn + "(" + prm + ")/3)%4]}"; });'
       + '    setPatchAttr(nShiny === 1 ? "1" : "0");'
       + '    try { document.documentElement.setAttribute("data-pct-patchcap", nCap === 1 ? "1" : "0"); } catch(e){}'
       + '    try { document.documentElement.setAttribute("data-pct-patchhatch", nHatch === 2 ? "1" : "0"); } catch(e){}'
@@ -113,9 +117,11 @@
       + '    try { document.documentElement.setAttribute("data-pct-patchpc", nPC === 1 ? "1" : "0"); } catch(e){}'
       + '    try { document.documentElement.setAttribute("data-pct-patchspeed", nSpeed === 1 ? "1" : "0"); } catch(e){}'
       + '    try { document.documentElement.setAttribute("data-pct-patchxp", nXp === 1 ? "1" : "0"); } catch(e){}'
-      + '    try { document.documentElement.setAttribute("data-pct-patchphase", nPhase === 1 ? "1" : "0"); } catch(e){}'
+            + '    try { document.documentElement.setAttribute("data-pct-patchphase", nPhase === 1 ? "1" : "0"); } catch(e){}'
+      + '    try { document.documentElement.setAttribute("data-pct-patchwx", nWx === 1 ? "1" : "0"); } catch(e){}'
+      + '    try { document.documentElement.setAttribute("data-pct-patchseason", nSeason === 1 ? "1" : "0"); } catch(e){}' 
       + '    patchBlob = URL.createObjectURL(new Blob([out], { type: "text/javascript" })); patchState = "ok";'
-      + '  }).catch(function(){ patchState = "fail"; setPatchAttr("0"); try { document.documentElement.setAttribute("data-pct-patchcap", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchhatch", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchinv", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchpc", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchspeed", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchxp", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchphase", "0"); } catch(e){} });'
+      + '  }).catch(function(){ patchState = "fail"; setPatchAttr("0"); try { document.documentElement.setAttribute("data-pct-patchcap", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchhatch", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchinv", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchpc", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchspeed", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchxp", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchphase", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchwx", "0"); } catch(e){} try { document.documentElement.setAttribute("data-pct-patchseason", "0"); } catch(e){} });'
       + '}'
       + 'function isBundleScript(node){ return !!(node && node.tagName === "SCRIPT" && node.src && /\\/app\\.[a-z0-9]+\\.js(\\?|#|$)/i.test(node.src) && !node.__pctDone); }'
       + 'try {'
@@ -174,12 +180,14 @@
     var ps = el.getAttribute && el.getAttribute('data-pct-patchspeed');
     var px = el.getAttribute && el.getAttribute('data-pct-patchxp');
     var pz = el.getAttribute && el.getAttribute('data-pct-patchphase');
-    return '页面钩子:已注入 · 游戏已调用随机数 ' + (calls || '0') + '+ 次 · 野外闪率补丁:' + (p === '1' ? '已打上' : (p === '0' ? '未打上' : '准备中')) + ' · 捕获补丁:' + (pc === '1' ? '已打上' : (pc === '0' ? '未打上' : '准备中')) + ' · 孵蛋补丁:' + (ph === '1' ? '已打上' : (ph === '0' ? '未打上' : '准备中')) + ' · 无敌补丁:' + (pi === '1' ? '已打上' : (pi === '0' ? '未打上' : '准备中')) + ' · 模块补丁:' + (pp === '1' ? '已打上' : (pp === '0' ? '未打上' : '准备中')) + ' · 战斗加速补丁:' + (ps === '1' ? '已打上' : (ps === '0' ? '未打上' : '准备中')) + ' · 经验补丁:' + (px === '1' ? '已打上' : (px === '0' ? '未打上' : '准备中')) + ' · 时段补丁:' + (pz === '1' ? '已打上' : (pz === '0' ? '未打上' : '准备中'));
+    var pz2 = el.getAttribute && el.getAttribute('data-pct-patchwx');
+    var pz3 = el.getAttribute && el.getAttribute('data-pct-patchseason');
+    return '页面钩子:已注入 · 游戏已调用随机数 ' + (calls || '0') + '+ 次 · 野外闪率补丁:' + (p === '1' ? '已打上' : (p === '0' ? '未打上' : '准备中')) + ' · 捕获补丁:' + (pc === '1' ? '已打上' : (pc === '0' ? '未打上' : '准备中')) + ' · 孵蛋补丁:' + (ph === '1' ? '已打上' : (ph === '0' ? '未打上' : '准备中')) + ' · 无敌补丁:' + (pi === '1' ? '已打上' : (pi === '0' ? '未打上' : '准备中')) + ' · 模块补丁:' + (pp === '1' ? '已打上' : (pp === '0' ? '未打上' : '准备中')) + ' · 战斗加速补丁:' + (ps === '1' ? '已打上' : (ps === '0' ? '未打上' : '准备中')) + ' · 经验补丁:' + (px === '1' ? '已打上' : (px === '0' ? '未打上' : '准备中')) + ' · 时段补丁:' + (pz === '1' ? '已打上' : (pz === '0' ? '未打上' : '准备中')) + ' · 天气补丁:' + (pz2 === '1' ? '已打上' : (pz2 === '0' ? '未打上' : '准备中')) + ' · 季节补丁:' + (pz3 === '1' ? '已打上' : (pz3 === '0' ? '未打上' : '准备中'));
   }
-  function saveToggles(){ try { localStorage.setItem('__pctToggles', JSON.stringify({ hp: state.toggles.hp, inv: state.toggles.inv, capture: state.toggles.capture, shiny: state.toggles.shiny, shinyPct: state.shinyPct, hatch: state.toggles.hatch, hatchMin: state.hatchMin, eggShiny: state.toggles.eggShiny, eggPct: state.eggPct, phaseMode: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult })); } catch(e){} }
+  function saveToggles(){ try { localStorage.setItem('__pctToggles', JSON.stringify({ hp: state.toggles.hp, inv: state.toggles.inv, capture: state.toggles.capture, shiny: state.toggles.shiny, shinyPct: state.shinyPct, hatch: state.toggles.hatch, hatchMin: state.hatchMin, eggShiny: state.toggles.eggShiny, eggPct: state.eggPct, wxMode: state.wxMode, seasonMode: state.seasonMode, phaseMode: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult })); } catch(e){} }
   function loadToggles(){ try { var t = JSON.parse(localStorage.getItem('__pctToggles') || 'null'); return (t && typeof t === 'object') ? t : null; } catch(e){ return null; } }
   function sendRandomState(){
-    try { window.postMessage({ __pctRandom: { capture: state.toggles.capture, shinyPct: state.toggles.shiny ? clampPct30(state.shinyPct, 10) : 0, hatchMin: state.toggles.hatch ? state.hatchMin : 0, inv: !!state.toggles.inv, phase: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult } }, '*'); } catch(e){}
+    try { window.postMessage({ __pctRandom: { capture: state.toggles.capture, shinyPct: state.toggles.shiny ? clampPct30(state.shinyPct, 10) : 0, hatchMin: state.toggles.hatch ? state.hatchMin : 0, inv: !!state.toggles.inv, wx: state.wxMode, season: state.seasonMode, phase: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult } }, '*'); } catch(e){}
   }
   // v1.0.34:进阶模块注入页面本体(升阶/口味调游戏原生接口,模块本体见 pctAdvMain)
 /* pctAdvMain —— 页面本体里运行的「进阶」模块(v1.0.34 新增)。
@@ -1277,7 +1285,9 @@ function pctAdvMain(){
   +   '<div class="row"><span>百分百捕获<br><small style="color:#8fa0bd" id="hookStat">页面钩子:检测中…</small><br><small style="color:#8fa0bd">已按游戏源码定位扔球判定:只砸扔球的4次摇晃判定,不碰伤害/遇敌;开启时可能略卡,建议×1速度;另有金果增益×1.5常驻兜底</small></span><label class="sw"><input type="checkbox" id="tgCap"><i></i></label></div>'
   +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。<b>硬顶 30%</b>(v1.0.46 起输入框、存档恢复、页面门控三层钳死,存量超过 30 的设置自动压回):已有朋友在新号拉满 100% 刚玩就被封——满闪+新号统计上不可能,别试。云端在线时异色记录会进世界墙给其他玩家看,低调点。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="30" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
   +   '<div class="row"><span>战斗加速 ×10 / ×20(只改播放速度)<br><small style="color:#8fa0bd">只掐战斗动画的播放速度:加载前补丁把战斗模块唯一的 ie()=Adventure.speed() 改成「开着就按这里的倍率、关着走游戏原速」(状态行看「战斗加速补丁:已打上」)。倍率只存在便签设置里,存档里的速度值不动、还是游戏自己的 ×1/×3,云端看不到。只在单人野外战斗用;团战/传奇区/精英/世界Boss 是服务器计时的场合,先切回 ×1。×20 时个别动画可能跳帧,先拿普通野外战斗试。点后立即生效(下一段动画起),默认 ×1(关)</small></span><span><button id="btnSpeed1">×1</button> <button id="btnSpeed10">×10</button> <button id="btnSpeed20">×20</button></span></div>'
-  +   '<div class="row"><span>时段强制(白天 / 夜晚)<br><small style="color:#8fa0bd">有些物种、神兽只在夜晚(或白天)的遇敌表里。加载前补丁掐住游戏唯一的时段判定(状态行看「时段补丁:已打上」):强制后遇敌立即按所选时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上。判定只读本地时钟、不写存档,强制值只存便签设置;天气(下雨)是另一套系统,不动;洞窟/室内场景游戏按室内处理、与时段无关。默认跟随系统</small></span><span><button id="btnPhaseAuto">跟随系统</button> <button id="btnPhaseDay">强制白天</button> <button id="btnPhaseNight">强制夜晚</button></span></div>'
+  +   '<div class="row"><span>时段强制(白天 / 夜晚)<br><small style="color:#8fa0bd">有些物种、神兽只在夜晚(或白天)的遇敌表里。加载前补丁掐住游戏唯一的时段判定(状态行看「时段补丁:已打上」):强制后遇敌立即按所选时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上。判定只读本地时钟、不写存档,强制值只存便签设置;天气另有下一行开关;洞窟/室内场景游戏按室内处理、与时段无关。默认跟随系统</small></span><span><button id="btnPhaseAuto">跟随系统</button> <button id="btnPhaseDay">强制白天</button> <button id="btnPhaseNight">强制夜晚</button></span></div>'
+  +   '<div class="row"><span>天气强制(全 10 种 + 晴天)<br><small style="color:#8fa0bd">天气是纯客户端的确定性生成(地点气候表 × 每小时时段槽哈希),不是服务器下发。加载前补丁掐住当前天气的唯一出口 WEATHER.current(遇敌条件、属性倍率、天气伤害全走它;状态行看「天气补丁:已打上」):枚举以游戏源码 CONFIG.WEATHER.TYPES 为准共 10 种,外加无天气的晴天;雨系代码里只有小雨(rain)与暴雨(storm)两档,没有独立的「大雨」,不编造。强制只改当前天气,未来时段的预报仍按系统生成;地点自带写死天气与室内无天气排在强制之前(与游戏自带覆盖同优先级)。不写存档,默认跟随系统</small></span><span><button id="btnWxAuto">跟随系统</button> <button id="btnWxClear">晴天</button> <button id="btnWxSun">大晴天</button> <button id="btnWxRain">小雨</button> <button id="btnWxStorm">暴雨</button> <button id="btnWxSnow">雪天</button> <button id="btnWxBlizzard">暴风雪</button> <button id="btnWxSand">沙暴</button> <button id="btnWxAsh">火山灰</button> <button id="btnWxFog">雾</button> <button id="btnWxBreeze">微风</button> <button id="btnWxGale">大风</button></span></div>'
+  +   '<div class="row"><span>季节强制(仅合众地区)<br><small style="color:#8fa0bd">游戏有季节系统但只在合众(Unova)地区启用:按日期每 3 天轮一季,季节键会进遇敌条件、并决定四季鹿/萌芽鹿的季节形态。加载前补丁掐住 DAYTIME.season()(状态行看「季节补丁:已打上」);其他地区游戏本身不读季节,强制无效果;季节结束日的显示仍按系统周期。不写存档,默认跟随系统</small></span><span><button id="btnSnAuto">跟随系统</button> <button id="btnSnSpring">春</button> <button id="btnSnSummer">夏</button> <button id="btnSnAutumn">秋</button> <button id="btnSnWinter">冬</button></span></div>'
   +   '<div class="row"><span>战斗经验倍率 + 直升100<br><small style="color:#8fa0bd">经验倍率走游戏自己的升级流——加载前补丁掐住主战斗引擎唯一的 gainXp 发放点(野外/训练师/道馆/联盟,状态行看「经验补丁:已打上」),把每场实发经验乘上倍率,升级/进化/章节上限都由游戏原生流程走,不直接改等级字段,存档不留非法值。倍率只存便签设置,点后立即生效,默认关(×1)。地下通道结算、吃糖、团战(服务器记账)不在此覆盖内。行末「直升100」(v1.0.47 应用户要求恢复 v1.0.45 的老按钮):一次性快速通道,只升出战队伍(team 名单内)、写回存档立即刷新,电脑里和其他地区的不动;与倍率互不影响,点了不改变倍率设置</small></span><span><button id="btnXp1">关</button> <button id="btnXp8">×8</button> <button id="btnXp10">×10</button> <button id="btnXp20">×20</button> <button id="btnLv">直升100</button></span></div>'
   +   '<div class="row"><span>交换前清理血量<br><small style="color:#8fa0bd">一键关掉无限生命并清掉被钉过的 hpMult/hp,刷新后血量恢复正常满血,拿去交换/挂单看不出改过。必须在你玩的那个标签里点、且只留一个游戏标签(别的标签里无限生命开着会把全队重新钉上)。想恢复无限生命:重新打开上面开关并刷新一次</small></span><button id="btnCleanHp">执行清理</button></div>'
   + '</div>'
@@ -1516,6 +1526,17 @@ function pctAdvMain(){
   $('btnPhaseAuto').addEventListener('click', function(){ setPhaseMode(''); });
   $('btnPhaseDay').addEventListener('click', function(){ setPhaseMode('day'); });
   $('btnPhaseNight').addEventListener('click', function(){ setPhaseMode('night'); });
+  // v1.0.48 天气/季节强制:与时段同款门控(window.__pctWx / window.__pctSeason),只存便签设置,不写存档。
+  function setWxMode(v){
+    state.wxMode = v; saveToggles(); sendRandomState();
+    log(v ? '天气强制:' + v + '(当前天气立即按所选出,遇敌/伤害倍率跟随;未来预报仍按系统生成)' : '天气跟随系统:按地点气候与时段的系统生成走');
+  }
+  [['btnWxAuto', ''], ['btnWxClear', 'clear'], ['btnWxSun', 'sun'], ['btnWxRain', 'rain'], ['btnWxStorm', 'storm'], ['btnWxSnow', 'snow'], ['btnWxBlizzard', 'blizzard'], ['btnWxSand', 'sand'], ['btnWxAsh', 'ash'], ['btnWxFog', 'fog'], ['btnWxBreeze', 'breeze'], ['btnWxGale', 'gale']].forEach(function(pair){ $(pair[0]).addEventListener('click', function(){ setWxMode(pair[1]); }); });
+  function setSeasonMode(v){
+    state.seasonMode = v; saveToggles(); sendRandomState();
+    log(v ? '季节强制:' + v + '(仅合众地区生效)' : '季节跟随系统:按日期每 3 天轮换');
+  }
+  [['btnSnAuto', ''], ['btnSnSpring', 'spring'], ['btnSnSummer', 'summer'], ['btnSnAutumn', 'autumn'], ['btnSnWinter', 'winter']].forEach(function(pair){ $(pair[0]).addEventListener('click', function(){ setSeasonMode(pair[1]); }); });
   $('btnLv').addEventListener('click', function(){
     // v1.0.18 快速通道:复刻第一次成功(13:13)的条件——那次是游戏没在跑时改好、再全新加载读档,敌方快照每场战斗重新生成所以对手没被升。
     // 失败样本的共同点是游戏运行中改档:内存旧档的自动存档与云上传轮番覆盖,且云同步按 updatedAt 比较会让旧云档胜出。
@@ -1585,6 +1606,8 @@ function pctAdvMain(){
     if (t.speedMult) { state.speedMult = (t.speedMult === 10 || t.speedMult === 20) ? t.speedMult : 0; if (state.speedMult) restored.push('战斗加速×' + state.speedMult); }
     if (t.xpMult) { state.xpMult = (t.xpMult === 8 || t.xpMult === 10 || t.xpMult === 20) ? t.xpMult : 0; if (state.xpMult) restored.push('经验倍率×' + state.xpMult); }
     if (t.phaseMode) { state.phaseMode = (t.phaseMode === 'day' || t.phaseMode === 'night') ? t.phaseMode : ''; if (state.phaseMode) restored.push(state.phaseMode === 'night' ? '时段强制夜晚' : '时段强制白天'); }
+    if (t.wxMode) { state.wxMode = ['clear', 'rain', 'storm', 'sun', 'sand', 'snow', 'ash', 'fog', 'blizzard', 'breeze', 'gale'].indexOf(t.wxMode) >= 0 ? t.wxMode : ''; if (state.wxMode) restored.push('天气强制' + state.wxMode); }
+    if (t.seasonMode) { state.seasonMode = ['spring', 'summer', 'autumn', 'winter'].indexOf(t.seasonMode) >= 0 ? t.seasonMode : ''; if (state.seasonMode) restored.push('季节强制' + state.seasonMode); }
     if (restored.length) { ensureBackup(); installGuard(); updateRandomHook(); log('已恢复上次开关:' + restored.join('、')); }
   })();
 
