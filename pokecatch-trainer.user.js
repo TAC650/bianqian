@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.46
+// @version      1.0.47
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -31,6 +31,7 @@
   v1.0.44(2026-12-03,用户 12-02 问「速度能×10×20么」/「会封么」):查 bundle(app.f382fb907a 样本)定案——战斗动画没有独立的速度字段,全走战斗模块唯一的 const ie=()=>je.speed()(je=a.Adventure,63 处 ie() 调用全是战斗动画时长 380/ie()、420/ie() 与等待 G(t)=V(t/ie()));游戏更新日志(v0.5.07,2026-11-18)说战斗速度已是 ×1/×3(×2→×3),但本 bundle 里 CONFIG 仍是 SPEEDS:[1,4]、SPEED_PACE:{4:2.5}、旧档 speed=2→4,代码里没有 ×3 的落点,故 ×3 的按钮/换算不在 bundle 内,本版不猜它的换算、只按 ie() 的绝对倍率做。做法走加载前补丁第六处:用结构式改写战斗模块唯一的 const <名>=()=><冒险>.speed(),G=t=>V(t/<名>())(当前包 ie/je、旧样本 se/Ne,各命中恰 1,变量名换了也能打上),改成 <名>()=__pctSpeedMult()>0?__pctSpeedMult():<冒险>.speed(),倍率只存在便签自己的设置里(__pctToggles 的 speedMult,0=关/10/20),存档 adv.speed 一字不动、云端看不到非法值;冒险循环 Do()/离线收益/逃跑倒计时走的是另一条 no()/Adventure.speed(),不受影响。面板战斗页加 ×1/×10/×20 三个按钮(×1=关、回游戏原速),点后立即生效(下一段动画起),默认关,装上不改任何行为;团战/传奇区/精英/世界Boss 是服务器计时的场合,面板明说先切回 ×1,自动识别做不到(战斗状态在 bundle 闭包里,页面钩子看不到)。状态行加「战斗加速补丁」(命中恰 1 算打上)。离线验:新增 tools/test-speed.cjs,六处补丁在当前 bundle 上命中 1/1/2/1/1/1、改后整包 acorn 解析通过,ie() 语义桩测(关=原速 3、×10=10、×20=20)。实机待验:野外战斗点 ×10 看动画是否快起来、团战前切回 ×1。
   v1.0.45(2026-12-03,游戏更新 app.6cf4932077.js 适配):其余五处补丁(闪率1/捕获1/孵蛋2/无敌1/模块1)原样命中,只坏了战斗加速——新包里速度取值函数与等待函数双双改名(ie/je/G/V→ce/De/X/Y),旧模式把等待函数名 G=t=>V 写死、命中 0,v1.0.44「变量名换了也能打上」的说法只对了取值函数名、不对等待函数名。修:速度模式改成全捕获组 const <名>=()=><冒险>.speed(),<等>=t=><等2>(t/<名>())(新旧两包各命中恰 1),改写其余部分不变;test-bundle-patch/test-speed 同步改,落点断言改按本包自己的变量名推导,不再写死 ie/je。离线验:六处补丁在新包上命中 1/1/2/1/1/1、改后整包解析通过,原五套测试复跑全过。实机待验同 v1.0.44。
   v1.0.46(2026-12-03,用户拍板两项安全化改造):①闪率硬顶 30%——起因:用户的朋友用便签在新号把闪率拉满 100%、刚玩即被封(满闪+新号=统计上不可能,是已知最快触发封号的组合)。野外闪率与蛋闪率改为全程钳死 ≤30:面板输入框 max=30 且回填钳后值、__pctToggles 恢复时钳(clampPct30)、sendRandomState 发送时钳、页面门控收到 shinyPct 再钳一层、patchEggsOnData 读取处按 SHINY_CAP 钳;存量 >30 的设置(蛋闪旧默认 50)恢复时自动压回 30,蛋闪默认值改 30;30 以下照常可调。②下线「出战队伍直升 Lv.100」:删战斗页按钮、快速通道 handler、levelUpTeamOnData 与无调用的旧 actLevelUp;改为战斗经验倍率(关/×8/×10/×20,state.xpMult 进 __pctToggles 持久化,恢复只认 8/10/20)。做法走加载前补丁第七处:查 bundle(app.6cf4932077)定案——.gainXp( 全包仅 2 处:主战斗引擎 Zn 的 rs=p.gainXp(mt,$t)(野外/训练师/道馆/联盟全队按出战/伙伴/增益分配,离线模拟共用同一函数;金币走 p.earn 独立路径)与地下通道结算 s.gainXp(Ps,gs)(按层预结算的 res.xp)。只改 Zn 那处:用「gainXp 调用 + 紧跟 push({type:"xp",uid:同名.uid,amount:同名?0:Math.round(同名)」的结构式(变量名全捕获组+反向引用,新旧两包各命中恰 1)把实发经验与事件 amount 同步乘 ((window.__pctXp&&window.__pctXp())||1);地下通道那处不碰,吃糖/神奇糖果/伙伴糖走 gainXp 定义(Us)内部的其他调用点、不在命名空间调用面上,也不受影响;团战无 gainXp 调用点(服务器记账)。升级/进化/章节上限全走游戏原生 gainXp 流程,不直接改 level 字段,存档不留非法值;倍率只存便签设置,关=×1 原样。状态行加「经验补丁」(data-pct-patchxp,命中恰 1)。离线验:test-bundle-patch 七处命中 1/1/2/1/1/1/1(新旧两包)、改后整包解析通过;test-v1036/v1038/hatch/import 仍按惯例验 v1.0.43 冻结文件,未动。实机待验:面板选 ×10 打一场野外看经验涨幅与升级是否跟上、闪率填 100 应被压回 30。
+  v1.0.47(2026-12-03,用户要求):恢复「直升100」——v1.0.46 下线的出战队伍直升 Lv.100 应用户要求加回,放在战斗页经验倍率行行末(×20 之后)作一次性按钮,实现原样恢复 v1.0.45 的快速通道:levelUpTeamOnData 只认存档 team 的 uid 名单(v1.0.36 口径,电脑里/其他地区/寄养不碰,读不到名单直接取消、绝不退回全升),updatedAt 拨快 120 秒、守卫 byKey 兜底、150ms 内写回刷新,面板日志行同 v1.0.45。按钮与经验倍率互不影响:点它不改 state.xpMult 的持久化设置,倍率按钮照常独立工作。闪率硬顶 30 与七处加载前补丁一字未动。离线验:test-bundle-patch 的直升下线断言改为新规格(按钮在经验行 ×20 之后、levelUpTeamOnData 定义与 btnLv handler 在位、队伍口径),其余测试复跑全过。实机待验:点「直升100」后出战队伍满级、电脑里非队伍精灵等级不变。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -55,7 +56,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.46';
+  var VERSION = '1.0.47';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, speedMult: 0, xpMult: 0, origRandom: Math.random };
   // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
   var SHINY_CAP = 30;
@@ -982,6 +983,21 @@ function pctAdvMain(){
     return ok;
   }
   /*__LIMITS_END__*/
+  // 只升出战队伍(v1.0.36):队伍由存档 team 数组(uid 名单)界定——bundle 实证游戏自己用 i.team.includes(mon.uid) 认队伍,
+  // 精灵工厂 ss() 生成的每只都带 uid。mons 数组是全地区收藏的大杂烩(电脑里的、旧地区的都在里面),绝不能整表遍历。
+  // 读不到 team 名单时返回 teamSize=0,由调用方取消,绝不退回全升。寄养 pension 不在队伍里,不升。
+  function levelUpTeamOnData(data){
+    var teamUids = {};
+    if (isObj(data) && Array.isArray(data.team)) data.team.forEach(function(u){ if (typeof u === 'string' && u) teamUids[u] = 1; });
+    var n = 0, patches = [];
+    if (isObj(data) && Array.isArray(data.mons)) data.mons.forEach(function(m, i){
+      if (isObj(m) && typeof m.uid === 'string' && teamUids[m.uid] && typeof m.level === 'number' && m.level !== 100) {
+        m.level = 100; n++; patches.push({ path: ['mons', i, 'level'], value: 100 });
+      }
+    });
+    return { n: n, patches: patches, teamSize: Object.keys(teamUids).length };
+  }
+  /*__LVTEAM_END__*/
 
   // 图鉴真实结构(实测):存档顶层 dex 对象,dex.<编号> = { caught:次数, firstAt:毫秒时间戳, regs:{<地区>:1}, n:1 }
   // 未捕获的编号没有条目。解锁 = 给缺失编号按同样格式新建条目。
@@ -1256,7 +1272,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>百分百捕获<br><small style="color:#8fa0bd" id="hookStat">页面钩子:检测中…</small><br><small style="color:#8fa0bd">已按游戏源码定位扔球判定:只砸扔球的4次摇晃判定,不碰伤害/遇敌;开启时可能略卡,建议×1速度;另有金果增益×1.5常驻兜底</small></span><label class="sw"><input type="checkbox" id="tgCap"><i></i></label></div>'
   +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。<b>硬顶 30%</b>(v1.0.46 起输入框、存档恢复、页面门控三层钳死,存量超过 30 的设置自动压回):已有朋友在新号拉满 100% 刚玩就被封——满闪+新号统计上不可能,别试。云端在线时异色记录会进世界墙给其他玩家看,低调点。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="30" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
   +   '<div class="row"><span>战斗加速 ×10 / ×20(只改播放速度)<br><small style="color:#8fa0bd">只掐战斗动画的播放速度:加载前补丁把战斗模块唯一的 ie()=Adventure.speed() 改成「开着就按这里的倍率、关着走游戏原速」(状态行看「战斗加速补丁:已打上」)。倍率只存在便签设置里,存档里的速度值不动、还是游戏自己的 ×1/×3,云端看不到。只在单人野外战斗用;团战/传奇区/精英/世界Boss 是服务器计时的场合,先切回 ×1。×20 时个别动画可能跳帧,先拿普通野外战斗试。点后立即生效(下一段动画起),默认 ×1(关)</small></span><span><button id="btnSpeed1">×1</button> <button id="btnSpeed10">×10</button> <button id="btnSpeed20">×20</button></span></div>'
-  +   '<div class="row"><span>战斗经验倍率(取代直升 100)<br><small style="color:#8fa0bd">「出战队伍直升 Lv.100」已下线(v1.0.46):改走游戏自己的升级流——加载前补丁掐住主战斗引擎唯一的 gainXp 发放点(野外/训练师/道馆/联盟,状态行看「经验补丁:已打上」),把每场实发经验乘上倍率,升级/进化/章节上限都由游戏原生流程走,不直接改等级字段,存档不留非法值。倍率只存便签设置,点后立即生效,默认关(×1)。地下通道结算、吃糖、团战(服务器记账)不在此覆盖内</small></span><span><button id="btnXp1">关</button> <button id="btnXp8">×8</button> <button id="btnXp10">×10</button> <button id="btnXp20">×20</button></span></div>'
+  +   '<div class="row"><span>战斗经验倍率 + 直升100<br><small style="color:#8fa0bd">经验倍率走游戏自己的升级流——加载前补丁掐住主战斗引擎唯一的 gainXp 发放点(野外/训练师/道馆/联盟,状态行看「经验补丁:已打上」),把每场实发经验乘上倍率,升级/进化/章节上限都由游戏原生流程走,不直接改等级字段,存档不留非法值。倍率只存便签设置,点后立即生效,默认关(×1)。地下通道结算、吃糖、团战(服务器记账)不在此覆盖内。行末「直升100」(v1.0.47 应用户要求恢复 v1.0.45 的老按钮):一次性快速通道,只升出战队伍(team 名单内)、写回存档立即刷新,电脑里和其他地区的不动;与倍率互不影响,点了不改变倍率设置</small></span><span><button id="btnXp1">关</button> <button id="btnXp8">×8</button> <button id="btnXp10">×10</button> <button id="btnXp20">×20</button> <button id="btnLv">直升100</button></span></div>'
   +   '<div class="row"><span>交换前清理血量<br><small style="color:#8fa0bd">一键关掉无限生命并清掉被钉过的 hpMult/hp,刷新后血量恢复正常满血,拿去交换/挂单看不出改过。必须在你玩的那个标签里点、且只留一个游戏标签(别的标签里无限生命开着会把全队重新钉上)。想恢复无限生命:重新打开上面开关并刷新一次</small></span><button id="btnCleanHp">执行清理</button></div>'
   + '</div>'
 
@@ -1472,7 +1488,7 @@ function pctAdvMain(){
   $('btnSpeed1').addEventListener('click', function(){ setSpeedMult(0); });
   $('btnSpeed10').addEventListener('click', function(){ setSpeedMult(10); });
   $('btnSpeed20').addEventListener('click', function(){ setSpeedMult(20); });
-  // v1.0.46 战斗经验倍率:取代直升 100。倍率只存便签设置(state.xpMult,0=关/8/10/20),经 postMessage 交给页面钩子;
+  // v1.0.46 战斗经验倍率(v1.0.47 起行末并回「直升100」按钮,两者互不影响)。倍率只存便签设置(state.xpMult,0=关/8/10/20),经 postMessage 交给页面钩子;
   // 加载前补丁在主战斗引擎的 gainXp 发放点把实发经验乘上倍率,升级走游戏原生流程,不直接改等级字段。
   function setXpMult(v){
     state.xpMult = v; saveToggles(); sendRandomState();
@@ -1483,6 +1499,36 @@ function pctAdvMain(){
   $('btnXp8').addEventListener('click', function(){ setXpMult(8); });
   $('btnXp10').addEventListener('click', function(){ setXpMult(10); });
   $('btnXp20').addEventListener('click', function(){ setXpMult(20); });
+  $('btnLv').addEventListener('click', function(){
+    // v1.0.18 快速通道:复刻第一次成功(13:13)的条件——那次是游戏没在跑时改好、再全新加载读档,敌方快照每场战斗重新生成所以对手没被升。
+    // 失败样本的共同点是游戏运行中改档:内存旧档的自动存档与云上传轮番覆盖,且云同步按 updatedAt 比较会让旧云档胜出。
+    // 故:只读主存档键的新鲜原文,当场改完当场写回,updatedAt 拨快两分钟让本地胜出,150ms 内刷新,不给覆盖留窗口;守卫值补丁作刷新前的兜底。
+    try {
+      ensureBackup();
+      var key = null;
+      state.sources.forEach(function(s2){ if (!key && s2.kind==='local' && isObj(s2.data) && Array.isArray(s2.data.mons) && isObj(s2.data.dex)) key = s2.key; });
+      if (!key) key = 'gachamon-save-v1';
+      var raw = localStorage.getItem(key);
+      if (!raw) { log('未找到主存档,升级取消'); return; }
+      var data = JSON.parse(raw);
+      if (!isObj(data) || !Array.isArray(data.mons)) { log('主存档结构异常,升级取消'); return; }
+      // v1.0.36:只升出战队伍。旧版遍历整个 data.mons(全地区收藏共用一个数组)+寄养,把电脑里/其他地区的也全升了(用户实机报)。
+      // 名单只认 data.team 的 uid;读不到名单就取消,绝不退回全升。守卫 byKey 补丁只从这份队伍名单生成,重放不会放大范围。
+      var r = levelUpTeamOnData(data);
+      if (!r.teamSize) { log('没读到出战队伍名单(data.team),升级取消——不会全升,刷新页面后再试'); return; }
+      var n = r.n, patches = r.patches;
+      if (!n) { log('出战队伍 ' + r.teamSize + ' 只已经全部 Lv.100,无需升级'); return; }
+      var now = Date.now();
+      data.updatedAt = now + 120000;
+      if (typeof data.lastSaved === 'number') data.lastSaved = now;
+      guard.byKey[key] = (guard.byKey[key] || []).concat(patches);
+      installGuard();
+      guard.bypass = true;
+      try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
+      log('已把出战队伍 ' + n + ' 只升到 Lv.100 并写回存档,立即刷新生效(只升队伍名单,电脑里和其他地区的不动;新抓的不自动升)。若遇游戏加载失败那是网络问题,点重试即可,等级已经存好。');
+      setTimeout(function(){ location.reload(); }, 150);
+    } catch(e){ log('升级失败:' + ((e && e.message) || e)); }
+  });
 
   $('btnCleanHp').addEventListener('click', function(){
     // 先关无限生命(不然守卫下次落盘又钉回去),再走快速通道清字段、写回刷新。
@@ -1664,7 +1710,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:直升 Lv.100 已下线,改战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); }, 2000);
   doScan();
