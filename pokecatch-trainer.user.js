@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.50
+// @version      1.0.51
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -35,6 +35,7 @@
   v1.0.48(2026-12-03,用户要求「加个早上与晚上功能,像有些晚上才出现的神兽」):时段强制——跟随系统/强制白天/强制夜晚。查 bundle(app.6cf4932077)定案:时段是纯本地时钟判定,a.DAYTIME 模块里唯一的咽喉 K()——游戏自带覆盖 h 最优先,其次剧情章节强制白天,最后按本地小时算(≥20 或 <8 夜晚、≥10 白天、8-10 清晨);遇敌生成全走它(物种权重 weight()、场景 phase().key、昼夜性 diurnal() 都只认 K() 这一个判定);时段不进存档,覆盖变量 h 只是模块闭包里的内存值、刷新即失,游戏甚至自带 DAYTIME.force(key) 覆盖 API(本包内零调用,优先级口径与本补丁一致)。做法走加载前补丁第八处:结构式改写 K 的定义(变量名全捕获组+反向引用,新旧两包各命中恰 1),门控 window.__pctPhase 返回 "day"/"night" 时先于一切取对应时段下标,未设或其他值时原三段逻辑逐字保留、行为与原版一致;天气是独立的 WEATHER 模块(其强制见本条后半);强制值只存便签设置(__pctToggles 的 phaseMode),不写存档任何字段。面板战斗页加「时段」行三按钮(跟随系统/强制白天/强制夜晚),点后遇敌立即按新时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上;洞窟/室内场景游戏按室内处理、与时段无关。状态行加「时段补丁」(data-pct-patchphase,命中恰 1)。天气同日追加(用户竞品对齐,并纠正口径:天气不止晴雨):查 WEATHER 模块定案——当前天气的唯一咽喉是导出的 current(函数 E),遇敌条件集、encounterMult、damageMult、hours 全走它;天气本体由「地点气候表 × 每小时时段槽(SLOT_MS=36e5)的 FNV 哈希」确定性生成(纯客户端、非服务器、非真随机),其上叠剧情章节天气与漫游神兽天气两层,最上是模块自带覆盖变量 h 与 force API(零调用,口径 h="clear"→无天气、其余键直用),地点自带 weather 字段与室内判定排在覆盖层之前。天气枚举以 CONFIG.WEATHER.TYPES 为准共 10 种:rain/storm/sun/sand/snow/ash/fog/blizzard/breeze/gale,外加无天气(null,界面显示晴空)——面板「天气」一行给全:跟随系统/晴天(clear)/大晴天(sun)/小雨(rain)/暴雨(storm)/雪天(snow)/暴风雪(blizzard)/沙暴(sand)/火山灰(ash)/雾(fog)/微风(breeze)/大风(gale);代码里雨系只有 rain 与 storm 两档,没有独立的「大雨」键,不编造;bundle 里也没有中文天气名(原文为法语),按钮中文名按枚举键对应译出。补丁第九处掐 E 的覆盖层位置加门控 __pctWx(任意枚举键直通、"clear"→无天气、未设→原逻辑逐字不变),地点写死天气与室内仍优先(与游戏自带覆盖同优先级);未来时段预报(forecast/changes/hours 的未来槽)仍按系统生成,只有当前天气被强制。季节同日追加:游戏确有季节系统、但仅合众(Unova)地区启用——DAYTIME.season() 按 UTC 日期每 3 天轮一季(春→夏→秋→冬),季节键进遇敌条件集、且决定四季鹿/萌芽鹿的季节形态;咽喉是 season 导出函数(自带覆盖 be 与 forceSeason,零调用),补丁第十处加门控 __pctSeason(spring/summer/autumn/winter),面板「季节」一行:跟随系统/春/夏/秋/冬;非合众地区游戏本身不读季节、强制无效果;季节结束日显示(seasonUntil)仍按系统周期。状态行加「天气补丁」「季节补丁」(data-pct-patchwx/data-pct-patchseason,各命中恰 1)。时段/天气/季节三件套都不写存档。离线验:test-bundle-patch 十处命中 1/1/2/1/1/1/1/1/1/1(新旧两包)、改后整包解析通过、K 语义桩测 7 分支全对(未设走时钟/剧情/游戏覆盖原样、强制夜晚压过剧情白天、强制白天压过游戏覆盖、非法值回落)、天气 E 桩测 9 分支全对(强制雨/暴/雪直通、晴天→无天气、未设走剧情层与游戏覆盖、地点写死与室内优先)、季节桩测 5 分支全对(四季直通、未设走日期轮换与游戏覆盖、非法值回落)。实机待验:天气切暴雨/雪天看当前天气与遇敌倍率变化、季节到合众章节试四季;时段:大白天点强制夜晚,看顶部时段变夜晚、夜晚限定物种进遇敌;切回跟随系统恢复本地时钟。
   v1.0.49(2026-12-03,竞品对齐:指定遇怪 + 存档体检;蛋闪预知与生成精灵经评估后用户拍板不做):①指定遇怪——查 bundle 定案:普通野外遇敌全包只有一个池抽点(普通分支末端「调整池→抽一只」那行,Ft 的 6 个分支里只有普通分支过它;漫游神兽/活动/传说专区/异象/梦幻 MEW 全是别的构造路径、不经此点)。加载前补丁第十一处用结构式(变量名全捕获组,新旧两包各命中恰 1)把抽出的 {id,level} 包一层门控 window.__pctForceApply:面板经 __pctCmd{kind:"forceWild"} 一次性下达(不走 __pctRandom 状态重发,防被重武装),下一场普通野外遇敌生成时把 id 换成指定物种(等级沿用池里抽到的,要指定等级才连等级一起换),随即自动解除;漫游/活动/剧情/异象不消费、指定保持待命。池外物种也能指定(游戏自己的幻兽/漫游/异象也有合法的本地点出池外种记录,makeMon 接受任意图鉴 id),但编号必须是图鉴里有的(1-649),不存在的 id 下游读图鉴数据会出事,面板校验拦下。捕获记录与自然捕获同构(id/caughtAt/uid/shiny 判定全是原生产物),唯一的怪异是物种与出没地点组合;异色捕获会进云端世界墙广播,指定+闪率同开时注意。面板战斗页加「指定遇怪」行(编号输入 + 指定下一只/取消),状态行加「指定遇怪补丁」(data-pct-patchforce,命中恰 1);生效时钩子打 data-pct-forced 标记,面板轮询到就打日志并清待命态。②存档体检——设置页新增「存档体检」按钮,纯函数 auditSaveOnData 只读扫描当前主存档、零写入(不走守卫、不写 localStorage):12 项本地标记逐项给 🟢/🟡/🔴——hpMult 残留、statMult 残留、越界数值(等级>100/口味点数>25 或结构非法/rank>5/蛋 hatchAt 超 laidAt+240 分钟)、蛋 shiny 预写字段、孵化出身缺链(egg=true 无 ek)、孵化异色种子复算(按游戏 Oo 哈希逐行复刻 + fixedRoll 种子公式逐只验,服务器开蛋带 es/esig 的不一致只提示不判死)、闪光统计不可能(自有异色数 vs 对战/孵化/号龄的经验线)、金币/道具经验线(100 亿/9999,明说不是游戏硬顶)、图鉴虚增(按 v1.0.38 的自有种/真实 seenShiny 口径比 dex/seen/seenShiny 键数,放生也会留登记、只作可疑)、计数器自洽(wildN、pension.laid vs 已孵化数、uid 重复、uid 时间戳前缀与 caughtAt 耦合)、外来档绑定态(本地云记录用户 vs 当前登录用户比对)、便签残留字段(__pct* 深扫);另有四项服务器侧数据(登记身份与历史指纹、esig 验签、世界墙/交易服务器记录、账号封禁状态)本地查不到,明示「不可见/无法本地查」不省略;末尾给总结论。离线验:test-bundle-patch 十一处命中 1/1/2/1/1/1/1/1/1/1/1(新旧两包)且改后整包解析通过;新增 tools/test-v1049.cjs——复刻的 Oo 与游戏真 Oo 在 500+ 样本串上逐位一致、门控一次性消费/等级覆盖/未武装原样/漫游与 MEW 分支文本在改写后逐字不变、体检在干净夹具存档上全绿、在埋了 10 类标记的脏夹具上逐项命中预期等级、且体检前后存档 JSON 逐字不变(零写入实证);原七套测试复跑全过(test-speed 随版本改指 v1.0.49)。实机待验:指定一只池外物种看下一场野外遇敌是否如约出现且只消费一次;存档体检在真实存档上点一次看输出与实际相符。
   v1.0.50(2026-12-03,用户问「克雷色利亚三天能不能强制解锁」后拍板):月相强制——跟随系统/满月/新月/上弦/下弦。查 bundle(app.6cf4932077)定案:克雷色利亚的满月岛专区要 moon:"full"(外加神奥联盟打完的 cond),达克莱伊的新月岛要 moon:"new"(外加先拥有克雷色利亚的 cond);月相是纯客户端日期推算——含 RIDDLES 的世界模块导出的 moon 函数(本包 Ze、旧包 ea)是唯一出处:巴黎时区日期天数对 8 取模,第 0/1 天满月、第 4/5 天新月、其余按与新月首日比较分下弦/上弦;专区开门判定 Ge 直接调它(Ze()===W.moon)、月相提示文案 P 也走它,不是服务器下发、不进存档。今天(12-03)正处新月,自然满月要等 3 天(12-06 起、窗口 2 天)——就是用户说的三天。做法走加载前补丁第十二处:结构式改写月相函数定义(变量名全捕获组+反向引用,新旧两包各命中恰 1),原 const 取日序数那行逐字保留、只在 return 前插门控 window.__pctMoon:返回 "full"/"new"/"wax"/"wane" 时直通,未设或其他值时原四分支公式逐字走。强制值只存便签设置(__pctToggles 的 moonMode,恢复时只认四相白名单),不写存档任何字段;专区本身的其他开启条件(联盟/拥有前置)不碰、照旧。面板战斗页在「季节」行后加「月相」行五按钮(跟随系统/满月/新月/上弦/下弦),状态行加「月相补丁」(data-pct-patchmoon,命中恰 1)。离线验:test-bundle-patch 十二处命中 1/1/2/1/1/1/1/1/1/1/1/1(新旧两包)、改后整包解析通过、月相语义桩测 9 分支全对(强制满月在新月日直通、强制新月在满月日直通、未设走原公式 idx 0/1 满月 4/5 新月 2 下弦 7 上弦、非法值回落)。实机待验:点强制满月看满月岛专区是否开门能进、顶栏月相图标是否跟上;切回跟随系统恢复自然月相。
+  v1.0.51(2026-12-05,用户三只蛋闪单首龙换不出去后拍板做):蛋闪预知——起因定案:蛋闪盖章孵出的闪与服务器 egg_open 开蛋记录对不上、缺 ek 出身链,游戏规则原文「出身对不上的闪光能留在存档里、但不能交换」,永久锁死,救不回;正路是只孵服务器自己掷出闪的蛋。查 research-v1049 §2 定案:蛋的闪否在下蛋时即由固定种子公式定死(roll=Oo(种子前缀|egg|k|0),rate=基础 1/512、闪光亲本 sp==2 时 1/16、sp 其他真值 0.1、闪光果 bx ×2),服务器开蛋用同一组输入复算+签名,本地公式对服务器路径是高置信预测、对本地路径是精确值。做法:资源页在蛋闪率行后加「蛋闪预知(只读)」——纯函数 predictEggsOnData 复用体检的 pctOo/pctFixedRoll(不另写种子函数),逐颗分类展示:未开蛋给预测闪/不闪+概率口径(1/512、1/16、1/8 等)、预测闪高亮;已有 so 的显示服务器已定结果(so+shiny 并存按游戏 Pn 语义以 so 为准并注明);带 shiny 字段的盖章蛋单独标注「不走服务器开蛋,孵出闪不能交换」;pension.wait 里没 k 的标注不可预测。物种以 #编号 呈现(面板无图鉴名表,名在游戏模块内,与指定遇怪/图鉴诊断的编号口径一致)。纯只读红线:不走守卫、不写任何存储、不发命令,既有蛋闪盖章等行为一律未动。离线验:新增 tools/test-v1051.cjs(先在 v1.0.50 上跑红证探针)——期望值由 bundle 真 Oo+§2.2 公式独立实现,13 颗夹具蛋(六种 k/sp/bx 组合+so 已定+盖章+so/shiny 并存+legacy 无 k)逐颗一致、wait 两颗分类对、跑前后存档 JSON 逐字相同、预知段无写路径字样;原八套复跑全过,十二处补丁命中数不变。实机待验:拿一颗预测闪的蛋实际孵出,看是否真闪且出身链(ek/签名)齐全、满 24 小时后能交换。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -59,7 +60,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.50';
+  var VERSION = '1.0.51';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random, moonMode: '' };
   // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
   var SHINY_CAP = 30;
@@ -1334,6 +1335,52 @@ function pctAdvMain(){
   }
   /*__AUDIT_END__*/
 
+  // ---------- 蛋闪预知(v1.0.51,纯函数,可测;只读零写:不走守卫、不写任何存储、不发命令) ----------
+  /*__EGGPRED_START__*/
+  // 概率口径与游戏 qn 逐项同构(bundle PENSION 配置):基础 SHINY_RATE=1/512;sp 真值时亲本率
+  // (sp==2 → SHINY_PARENT_RATE=1/16,其他 → SHINY_PARENT_RATE_OLD=0.1)与基础取 max;bx → ×SHINY_BERRY_MULT=2。
+  function eggShinyRateOf(sp, bx){
+    var rate = 1 / 512;
+    if (sp) rate = Math.max(+sp === 2 ? 1 / 16 : 0.1, rate);
+    if (bx) rate *= 2;
+    return rate;
+  }
+  function eggRateLabel(rate){
+    var d = Math.round(1 / rate);
+    return d >= 2 ? ('1/' + d) : String(rate);
+  }
+  // 分类与游戏孵化判定(Pn:so 优先 → shiny 字段 → 种子 roll)同序:
+  // server=服务器已开蛋(so 为事实);stamped=带 shiny 字段的盖章蛋(跳过服务器开蛋,孵出闪缺 ek 出身链、不能交换);
+  // predict=未开蛋按种子公式预测;legacy=无 k 老蛋按 uid 兜底 roll;wait=还在等待列表、没分配 k,不可预测。
+  function predictEggsOnData(data){
+    var out = { eggs: [], wait: [] };
+    if (!isObj(data) || !isObj(data.pension)) return out;
+    var eggs = Array.isArray(data.pension.eggs) ? data.pension.eggs : [];
+    eggs.forEach(function(e, i){
+      if (!isObj(e)) return;
+      var row = { idx: i, id: e.id, uid: e.uid, k: Number.isInteger(e.k) ? e.k : null, cat: '', shiny: null, rate: null, rateLabel: '', roll: null, note: '' };
+      if (Number.isInteger(e.so)) {
+        row.cat = 'server'; row.shiny = e.so === 1;
+        if ('shiny' in e) row.note = '另带 shiny 盖章字段,但孵化以服务器开蛋结果为准';
+      } else if ('shiny' in e) {
+        row.cat = 'stamped'; row.shiny = !!e.shiny;
+      } else if (Number.isInteger(e.k)) {
+        row.cat = 'predict'; row.rate = eggShinyRateOf(e.sp, e.bx); row.rateLabel = eggRateLabel(row.rate);
+        row.roll = pctFixedRoll(data, 'egg', e.k, 0);
+        row.shiny = row.roll < row.rate;
+      } else {
+        row.cat = 'legacy'; row.rate = eggShinyRateOf(e.sp, e.bx); row.rateLabel = eggRateLabel(row.rate);
+        row.roll = pctOo(String(e.uid != null ? e.uid : e.laidAt));
+        row.shiny = row.roll < row.rate;
+      }
+      out.eggs.push(row);
+    });
+    var wait = Array.isArray(data.pension.wait) ? data.pension.wait : [];
+    wait.forEach(function(w, i){ if (isObj(w)) out.wait.push({ idx: i, id: w.id, uid: w.uid, cat: 'wait' }); });
+    return out;
+  }
+  /*__EGGPRED_END__*/
+
   function findSaveTabSources(){
     var out = [];
     state.sources.forEach(function(s, idx){
@@ -1486,6 +1533,8 @@ function pctAdvMain(){
   +   '<div class="row"><span>全部蛋立即孵化(寄养屋)<br><small style="color:#8fa0bd">把所有蛋的孵化时间直接改到现在,刷新后点蛋即可孵化;蛋的异色在下蛋时已定,不受影响。点时只能开一个游戏标签;刷新后若还在倒计时,再刷新一次(守卫已钉住落盘)</small></span><button id="btnHatchNow">执行</button></div>'
   +   '<div class="row"><span>新蛋孵化缩短<br><small style="color:#8fa0bd">开启后,新下的蛋按右边分钟数孵化(原版 240 分钟=4 小时,即游戏上限 HATCH_MIN);靠加载前补丁改下蛋那一行(状态行看「孵蛋补丁:已打上」),已存在的蛋用上面按钮</small></span><span><input type="number" id="amtHatch" value="5" min="1" max="240" style="width:56px"> 分钟 <label class="sw"><input type="checkbox" id="tgHatch"><i></i></label></span></div>'
   +   '<div class="row"><span>蛋闪率(独立于野外闪率)<br><small style="color:#8fa0bd">开启后,守卫在落盘时给每颗还没定性的蛋按右边概率预定异色(孵化时游戏先认蛋上的异色标记,所以有效);把概率调高后,之前在低概率下没中的蛋会按新概率补掷一次。<b>硬顶 30%</b>(v1.0.46 起与野外闪率同规三层钳死,旧存量 50% 会自动压回 30)。已孵出的蛋不变</small></span><span><input type="number" id="amtEggPct" value="30" min="1" max="30" style="width:56px">% <label class="sw"><input type="checkbox" id="tgEggShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>蛋闪预知(只读,不改任何数据)<br><small style="color:#8fa0bd">每颗蛋是闪还是不闪,下蛋那一刻就由游戏公式定死了(蛋的序号+你的训练家种子),开蛋时服务器复算同一套公式再签名。这里只是<b>提前把服务器会掷出的结果算给你看</b>:只孵「预测闪」的蛋,孵出的闪出身链完整(ek/签名齐全),满 24 小时就能交换。带 shiny 字段的<b>盖章蛋</b>不走服务器开蛋,孵出闪缺出身、不能交换,列表里会单独标出来。本功能纯读取:不写存档、不触发守卫、不发任何命令</small></span><button id="btnEggPred">预知</button></div>'
+  +   '<div id="eggPredOut" style="font-size:11px;line-height:1.7"></div>'
   +   '<div class="row"><span>宝可梦币 ₽(字段 money)<br><small style="color:#8fa0bd">无游戏上限(代码里金币没封顶);经验线:总量别超 100 亿——那是你自改到过、没出事的观察值,不保证安全;超过会先弹确认再执行</small></span><span><input type="number" id="amtCoin" value="999999"> <button id="btnCoin">添加</button></span></div>'
   +   '<div class="row"><span>添加数量(物品)<br><small style="color:#8fa0bd">单种道具无游戏上限(addItem 没封顶);经验线 9999 个/种(精灵球、经验糖、果子、口味方块、宝石都算道具),超过会先弹确认</small></span><input type="number" id="amtItem" value="999"></div>'
   +   '<div style="margin:8px 0"><input type="text" id="itemSearch" placeholder="搜索物品(中文/英文id)…"></div>'
@@ -1951,6 +2000,34 @@ function pctAdvMain(){
       log('存档体检完成(只读,未改任何数据):' + verdict);
     });
   });
+  // v1.0.51 蛋闪预知:纯只读——与体检同款读存档快照,只算不写;不调用 guardedApply/writeBack,不写任何存储。
+  $('btnEggPred').addEventListener('click', function(){
+    rescan().then(function(){
+      var data = null;
+      state.sources.forEach(function(s){ if (!data && s.kind === 'local' && isObj(s.data) && Array.isArray(s.data.mons) && isObj(s.data.dex)) data = s.data; });
+      if (!data) { try { data = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch(e){} }
+      if (!isObj(data) || !isObj(data.pension)) { log('蛋闪预知:没找到主存档/寄养屋数据,先进游戏一次或点「扫描」再试'); return; }
+      var r = predictEggsOnData(data);
+      var box = $('eggPredOut'); if (!box) return;
+      while (box.firstChild) box.removeChild(box.firstChild);
+      function line(text, shiny){
+        var d = document.createElement('div');
+        d.textContent = text;
+        if (shiny) { d.style.color = '#ffd94d'; d.style.fontWeight = 'bold'; }
+        box.appendChild(d);
+      }
+      if (!r.eggs.length && !r.wait.length) { line('寄养屋里现在没有蛋', false); log('蛋闪预知:寄养屋里没有蛋'); return; }
+      var nPred = 0;
+      r.eggs.forEach(function(row){
+        var head = '#' + row.id + ' · k=' + (row.k == null ? '—' : row.k) + ' · ';
+        if (row.cat === 'server') line(head + '服务器已开蛋:' + (row.shiny ? '✨必闪(已定)' : '不闪(已定)') + (row.note ? '(' + row.note + ')' : ''), row.shiny);
+        else if (row.cat === 'stamped') line(head + '盖章蛋:' + (row.shiny ? '已盖成闪——但不走服务器开蛋,孵出的闪缺出身链、不能交换' : '已定不闪(字段直判,不走服务器开蛋)'), false);
+        else { if (row.shiny) nPred++; line(head + '概率 ' + row.rateLabel + ' · ' + (row.shiny ? '✨预测闪——只孵这种,出身完整可交换' : '预测不闪'), row.shiny); }
+      });
+      r.wait.forEach(function(w){ line('#' + w.id + ' · 还在等待列表,没定序号,不可预测', false); });
+      log('蛋闪预知完成(只读,未改任何数据):共 ' + r.eggs.length + ' 颗蛋,预测闪 ' + nPred + ' 颗' + (r.wait.length ? ',等待列表 ' + r.wait.length + ' 颗不可预测' : ''));
+    });
+  });
   $('pctFile').addEventListener('change', function(){ if(this.files && this.files[0]) importBackupFile(this.files[0], log); });
 
   // 进阶(v1.0.34):升阶/口味在页面本体里调游戏原生接口,面板经 postMessage 发命令、收日志
@@ -1991,7 +2068,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); var fa = document.documentElement.getAttribute('data-pct-forced'); if (fa && fa !== lastForcedAttr) { lastForcedAttr = fa; var fid = fa.split('@')[0]; if (forcePending && String(forcePending.id) === fid) { forcePending = null; log('指定遇怪已生效:#' + fid + ' 已指定到刚才那场野外遇敌,指定自动解除'); } } }, 2000);
   doScan();
