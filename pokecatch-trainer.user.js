@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.51
+// @version      1.0.52
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -36,6 +36,7 @@
   v1.0.49(2026-12-03,竞品对齐:指定遇怪 + 存档体检;蛋闪预知与生成精灵经评估后用户拍板不做):①指定遇怪——查 bundle 定案:普通野外遇敌全包只有一个池抽点(普通分支末端「调整池→抽一只」那行,Ft 的 6 个分支里只有普通分支过它;漫游神兽/活动/传说专区/异象/梦幻 MEW 全是别的构造路径、不经此点)。加载前补丁第十一处用结构式(变量名全捕获组,新旧两包各命中恰 1)把抽出的 {id,level} 包一层门控 window.__pctForceApply:面板经 __pctCmd{kind:"forceWild"} 一次性下达(不走 __pctRandom 状态重发,防被重武装),下一场普通野外遇敌生成时把 id 换成指定物种(等级沿用池里抽到的,要指定等级才连等级一起换),随即自动解除;漫游/活动/剧情/异象不消费、指定保持待命。池外物种也能指定(游戏自己的幻兽/漫游/异象也有合法的本地点出池外种记录,makeMon 接受任意图鉴 id),但编号必须是图鉴里有的(1-649),不存在的 id 下游读图鉴数据会出事,面板校验拦下。捕获记录与自然捕获同构(id/caughtAt/uid/shiny 判定全是原生产物),唯一的怪异是物种与出没地点组合;异色捕获会进云端世界墙广播,指定+闪率同开时注意。面板战斗页加「指定遇怪」行(编号输入 + 指定下一只/取消),状态行加「指定遇怪补丁」(data-pct-patchforce,命中恰 1);生效时钩子打 data-pct-forced 标记,面板轮询到就打日志并清待命态。②存档体检——设置页新增「存档体检」按钮,纯函数 auditSaveOnData 只读扫描当前主存档、零写入(不走守卫、不写 localStorage):12 项本地标记逐项给 🟢/🟡/🔴——hpMult 残留、statMult 残留、越界数值(等级>100/口味点数>25 或结构非法/rank>5/蛋 hatchAt 超 laidAt+240 分钟)、蛋 shiny 预写字段、孵化出身缺链(egg=true 无 ek)、孵化异色种子复算(按游戏 Oo 哈希逐行复刻 + fixedRoll 种子公式逐只验,服务器开蛋带 es/esig 的不一致只提示不判死)、闪光统计不可能(自有异色数 vs 对战/孵化/号龄的经验线)、金币/道具经验线(100 亿/9999,明说不是游戏硬顶)、图鉴虚增(按 v1.0.38 的自有种/真实 seenShiny 口径比 dex/seen/seenShiny 键数,放生也会留登记、只作可疑)、计数器自洽(wildN、pension.laid vs 已孵化数、uid 重复、uid 时间戳前缀与 caughtAt 耦合)、外来档绑定态(本地云记录用户 vs 当前登录用户比对)、便签残留字段(__pct* 深扫);另有四项服务器侧数据(登记身份与历史指纹、esig 验签、世界墙/交易服务器记录、账号封禁状态)本地查不到,明示「不可见/无法本地查」不省略;末尾给总结论。离线验:test-bundle-patch 十一处命中 1/1/2/1/1/1/1/1/1/1/1(新旧两包)且改后整包解析通过;新增 tools/test-v1049.cjs——复刻的 Oo 与游戏真 Oo 在 500+ 样本串上逐位一致、门控一次性消费/等级覆盖/未武装原样/漫游与 MEW 分支文本在改写后逐字不变、体检在干净夹具存档上全绿、在埋了 10 类标记的脏夹具上逐项命中预期等级、且体检前后存档 JSON 逐字不变(零写入实证);原七套测试复跑全过(test-speed 随版本改指 v1.0.49)。实机待验:指定一只池外物种看下一场野外遇敌是否如约出现且只消费一次;存档体检在真实存档上点一次看输出与实际相符。
   v1.0.50(2026-12-03,用户问「克雷色利亚三天能不能强制解锁」后拍板):月相强制——跟随系统/满月/新月/上弦/下弦。查 bundle(app.6cf4932077)定案:克雷色利亚的满月岛专区要 moon:"full"(外加神奥联盟打完的 cond),达克莱伊的新月岛要 moon:"new"(外加先拥有克雷色利亚的 cond);月相是纯客户端日期推算——含 RIDDLES 的世界模块导出的 moon 函数(本包 Ze、旧包 ea)是唯一出处:巴黎时区日期天数对 8 取模,第 0/1 天满月、第 4/5 天新月、其余按与新月首日比较分下弦/上弦;专区开门判定 Ge 直接调它(Ze()===W.moon)、月相提示文案 P 也走它,不是服务器下发、不进存档。今天(12-03)正处新月,自然满月要等 3 天(12-06 起、窗口 2 天)——就是用户说的三天。做法走加载前补丁第十二处:结构式改写月相函数定义(变量名全捕获组+反向引用,新旧两包各命中恰 1),原 const 取日序数那行逐字保留、只在 return 前插门控 window.__pctMoon:返回 "full"/"new"/"wax"/"wane" 时直通,未设或其他值时原四分支公式逐字走。强制值只存便签设置(__pctToggles 的 moonMode,恢复时只认四相白名单),不写存档任何字段;专区本身的其他开启条件(联盟/拥有前置)不碰、照旧。面板战斗页在「季节」行后加「月相」行五按钮(跟随系统/满月/新月/上弦/下弦),状态行加「月相补丁」(data-pct-patchmoon,命中恰 1)。离线验:test-bundle-patch 十二处命中 1/1/2/1/1/1/1/1/1/1/1/1(新旧两包)、改后整包解析通过、月相语义桩测 9 分支全对(强制满月在新月日直通、强制新月在满月日直通、未设走原公式 idx 0/1 满月 4/5 新月 2 下弦 7 上弦、非法值回落)。实机待验:点强制满月看满月岛专区是否开门能进、顶栏月相图标是否跟上;切回跟随系统恢复自然月相。
   v1.0.51(2026-12-05,用户三只蛋闪单首龙换不出去后拍板做):蛋闪预知——起因定案:蛋闪盖章孵出的闪与服务器 egg_open 开蛋记录对不上、缺 ek 出身链,游戏规则原文「出身对不上的闪光能留在存档里、但不能交换」,永久锁死,救不回;正路是只孵服务器自己掷出闪的蛋。查 research-v1049 §2 定案:蛋的闪否在下蛋时即由固定种子公式定死(roll=Oo(种子前缀|egg|k|0),rate=基础 1/512、闪光亲本 sp==2 时 1/16、sp 其他真值 0.1、闪光果 bx ×2),服务器开蛋用同一组输入复算+签名,本地公式对服务器路径是高置信预测、对本地路径是精确值。做法:资源页在蛋闪率行后加「蛋闪预知(只读)」——纯函数 predictEggsOnData 复用体检的 pctOo/pctFixedRoll(不另写种子函数),逐颗分类展示:未开蛋给预测闪/不闪+概率口径(1/512、1/16、1/8 等)、预测闪高亮;已有 so 的显示服务器已定结果(so+shiny 并存按游戏 Pn 语义以 so 为准并注明);带 shiny 字段的盖章蛋单独标注「不走服务器开蛋,孵出闪不能交换」;pension.wait 里没 k 的标注不可预测。物种以 #编号 呈现(面板无图鉴名表,名在游戏模块内,与指定遇怪/图鉴诊断的编号口径一致)。纯只读红线:不走守卫、不写任何存储、不发命令,既有蛋闪盖章等行为一律未动。离线验:新增 tools/test-v1051.cjs(先在 v1.0.50 上跑红证探针)——期望值由 bundle 真 Oo+§2.2 公式独立实现,13 颗夹具蛋(六种 k/sp/bx 组合+so 已定+盖章+so/shiny 并存+legacy 无 k)逐颗一致、wait 两颗分类对、跑前后存档 JSON 逐字相同、预知段无写路径字样;原八套复跑全过,十二处补丁命中数不变。实机待验:拿一颗预测闪的蛋实际孵出,看是否真闪且出身链(ek/签名)齐全、满 24 小时后能交换。
+  v1.0.52(2026-12-07,用户要求「把所有的属性宝石加到资源里面」):资源页新增「属性宝石」区——查 bundle(app.6b99d81123 样本)定案:属性宝石不在背包 items 里,存主存档 under.gems 扁平字典,键 "类型:阶"(Underground 模块 gemType=split(':')[0]、gemTier=+split(':')[1]);类型 18 种按 a.TYPES 键序,阶 4 档(Ea 名表 commune/peu commune/rare/légendaire,GEM_PRICE=[100,170,340,1000] 佐证),共 72 种;游戏无持有量硬上限(赠礼入账的单次 ≤500 是赠礼校验、非持有上限)。under 默认形状出自 Underground 访问器 K() 与赠礼入账路径双处实证:缺失/非对象时游戏自建 {day:null,sent:0,used:{},slots:[]},gems 按需懒建 {}。做法:纯函数 addGemsOnData 只动 under.gems(缺失时照游戏形状补齐最小结构,under 已有字段一律不碰),返回 per-key 叶补丁;落盘走 btnLv 快速通道同款(读新鲜原文→改→guard.byKey 注册叶补丁→写回→150ms 刷新,updatedAt 拨快 120 秒)——不用 guardedApply 的 diff:under/gems 缺失时 diff 会生成整对象补丁,守卫重放会把游戏期间的 under 进展整表回滚,叶补丁只落宝石计数不回滚。面板按属性一行、每行 4 个阶按钮(普通/少见/稀有/传说),数量取「添加数量(物品)」输入框;另有「全部一键添加」给 72 种各加同量;执行前按现有+新增走 warnOverSoft(经验线 9999 与道具共用,面板明示宝石存 under.gems、无游戏硬上限)。十二处补丁与其余功能一律未动。离线验:新增 tools/test-v1052.cjs(先在 v1.0.51 上跑红证探针)——夹具三情形(under 缺失/under 有 gems 缺失/gems 部分已有)计数与逐字不变断言、守卫重放不回滚模拟、handler 超线顺序结构断言;原九套复跑全过,十二处补丁命中数不变。实机待验:点一颗宝石看地下城里数量涨、点全部一键添加看 72 种齐涨。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -60,7 +61,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.51';
+  var VERSION = '1.0.52';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random, moonMode: '' };
   // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
   var SHINY_CAP = 30;
@@ -1008,6 +1009,51 @@ function pctAdvMain(){
     return ok;
   }
   /*__LIMITS_END__*/
+  /*__GEMS_START__*/
+  // ---------- 属性宝石(v1.0.52) ----------
+  // 宝石不在背包 items 里,存主存档 under.gems 扁平字典,键 "类型:阶"(bundle Underground 模块 gemType=split(':')[0]、
+  // gemTier=+split(':')[1] 实证);类型 18 种按 a.TYPES 键序,阶 4 档(Ea 名表 commune/peu commune/rare/légendaire,
+  // GEM_PRICE=[100,170,340,1000] 佐证)。游戏无持有量硬上限(赠礼入账的单次 ≤500 是赠礼校验、非持有上限)。
+  // under 默认形状出自 Underground 访问器 K():缺失/非对象时游戏自建 {day:null,sent:0,used:{},slots:[]},
+  // gems 按需懒建 {}——补齐只照此形状,只加 gems,under 已有字段(slots/shards/given 等)一律不碰。
+  var GEM_TYPES = [
+    ['normal','一般'],['fire','火'],['water','水'],['grass','草'],['electric','电'],['ice','冰'],
+    ['fighting','格斗'],['poison','毒'],['ground','地面'],['flying','飞行'],['psychic','超能力'],['bug','虫'],
+    ['rock','岩石'],['ghost','幽灵'],['dragon','龙'],['dark','恶'],['steel','钢'],['fairy','妖精']
+  ];
+  var GEM_TIERS = ['普通','少见','稀有','传说'];
+  var GEM_ALL_KEYS = [];
+  GEM_TYPES.forEach(function(t){ for (var ti = 0; ti < 4; ti++) GEM_ALL_KEYS.push(t[0] + ':' + ti); });
+  function gemZh(key){
+    var p = String(key).split(':'); var zh = p[0];
+    GEM_TYPES.forEach(function(x){ if (x[0] === p[0]) zh = x[1]; });
+    var tier = GEM_TIERS[parseInt(p[1], 10)];
+    return zh + '·' + (tier || p[1]);
+  }
+  // 纯函数:给 data.under.gems 里的 keys 各加 amount,只动 gems;返回 per-key 叶补丁——守卫重放时 setPath
+  // 只落宝石计数,under 其他字段与游戏期间新得的宝石不会被整表回滚(guardedApply 的 diff 做不到这点,见发布记录)。
+  function addGemsOnData(data, keys, amount){
+    var res = { patches: [], changes: [], createdUnder: false, createdGems: false };
+    if (!isObj(data) || Array.isArray(data) || !Array.isArray(keys)) return res;
+    var amt = Math.floor(+amount);
+    if (!isFinite(amt) || amt <= 0) return res;
+    var valid = {}; GEM_ALL_KEYS.forEach(function(k){ valid[k] = 1; });
+    var todo = [];
+    keys.forEach(function(k){ if (valid[k] && todo.indexOf(k) < 0) todo.push(k); });
+    if (!todo.length) return res;
+    if (!isObj(data.under) || Array.isArray(data.under)) { data.under = { day: null, sent: 0, used: {}, slots: [] }; res.createdUnder = true; }
+    if (!isObj(data.under.gems) || Array.isArray(data.under.gems)) { data.under.gems = {}; res.createdGems = true; }
+    todo.forEach(function(k){
+      var cur = +data.under.gems[k];
+      if (!isFinite(cur) || cur < 0) cur = 0;
+      var nv = cur + amt;
+      data.under.gems[k] = nv;
+      res.changes.push({ key: k, from: cur, to: nv });
+      res.patches.push({ path: ['under', 'gems', k], value: nv });
+    });
+    return res;
+  }
+  /*__GEMS_END__*/
   // 只升出战队伍(v1.0.36):队伍由存档 team 数组(uid 名单)界定——bundle 实证游戏自己用 i.team.includes(mon.uid) 认队伍,
   // 精灵工厂 ss() 生成的每只都带 uid。mons 数组是全地区收藏的大杂烩(电脑里的、旧地区的都在里面),绝不能整表遍历。
   // 读不到 team 名单时返回 teamSize=0,由调用方取消,绝不退回全升。寄养 pension 不在队伍里,不升。
@@ -1508,6 +1554,10 @@ function pctAdvMain(){
   var itemRows = KNOWN_ITEMS.map(function(x){
     return '<div class="row" data-item="'+x[0]+'"><span>'+x[1]+' <small style="color:#8fa0bd">'+x[0]+'</small></span><button data-add="'+x[0]+'">+ 添加</button></div>';
   }).join('');
+  var gemRows = GEM_TYPES.map(function(t){
+    var btns = GEM_TIERS.map(function(tn, ti){ return '<button class="mini" data-gem="'+t[0]+':'+ti+'">'+tn+'</button>'; }).join(' ');
+    return '<div class="row"><span>'+t[1]+' <small style="color:#8fa0bd">'+t[0]+'</small></span><span>'+btns+'</span></div>';
+  }).join('');
 
   var html = ''
   + '<style>'+css+'</style>'
@@ -1539,6 +1589,8 @@ function pctAdvMain(){
   +   '<div class="row"><span>添加数量(物品)<br><small style="color:#8fa0bd">单种道具无游戏上限(addItem 没封顶);经验线 9999 个/种(精灵球、经验糖、果子、口味方块、宝石都算道具),超过会先弹确认</small></span><input type="number" id="amtItem" value="999"></div>'
   +   '<div style="margin:8px 0"><input type="text" id="itemSearch" placeholder="搜索物品(中文/英文id)…"></div>'
   +   '<div id="itemList">'+itemRows+'</div>'
+  +   '<div class="row"><span>属性宝石(全 72 种)<br><small style="color:#8fa0bd">宝石不在背包 items 里,存在存档 under.gems,游戏无硬上限(升阶/合成按颗消费);数量按上面「添加数量(物品)」,点每行阶按钮给单个种类加,单种超 9999 会先弹确认</small></span><button id="btnGemAll">全部一键添加</button></div>'
+  +   '<div id="gemList">'+gemRows+'</div>'
   + '</div>'
 
   + '<div class="pg" id="pg-dex">'
@@ -1950,6 +2002,52 @@ function pctAdvMain(){
     });
   });
 
+  // 属性宝石添加(v1.0.52):btnLv 快速通道同款——读主存档新鲜原文、纯函数改、守卫 per-key 叶补丁兜底、写回即刷新。
+  // 不用 guardedApply 的 diff:under 或 gems 缺失时 diff 会生成整对象补丁,守卫重放会回滚游戏期间的 under 进展。
+  function addGemsFlow(keys, amt){
+    try {
+      if (!(amt > 0)) { log('宝石数量不对,先在「添加数量(物品)」里填正数'); return; }
+      var key = null;
+      state.sources.forEach(function(s2){ if (!key && s2.kind === 'local' && isObj(s2.data) && Array.isArray(s2.data.mons) && isObj(s2.data.dex)) key = s2.key; });
+      if (!key) key = 'gachamon-save-v1';
+      var raw = localStorage.getItem(key);
+      if (!raw) { log('未找到主存档,宝石未加入'); return; }
+      var data = JSON.parse(raw);
+      if (!isObj(data) || Array.isArray(data)) { log('主存档结构异常,宝石未加入'); return; }
+      var gems0 = (isObj(data.under) && !Array.isArray(data.under) && isObj(data.under.gems) && !Array.isArray(data.under.gems)) ? data.under.gems : {};
+      var maxPost = 0;
+      keys.forEach(function(k){ var c = +gems0[k]; if (!isFinite(c) || c < 0) c = 0; if (c + amt > maxPost) maxPost = c + amt; });
+      if (!warnOverSoft(log, '宝石数量', maxPost, LIMITS.item.soft, '属性宝石存在存档 under.gems 里,游戏代码没有持有量封顶(升阶/合成按颗消费)。9999 是与道具共用的经验线,没有代码依据。')) return;
+      ensureBackup();
+      var r = addGemsOnData(data, keys, amt);
+      if (!r.changes.length) { log('没有可添加的宝石'); return; }
+      var now = Date.now();
+      data.updatedAt = now + 120000;
+      if (typeof data.lastSaved === 'number') data.lastSaved = now;
+      guard.byKey[key] = (guard.byKey[key] || []).concat(r.patches);
+      installGuard();
+      guard.bypass = true;
+      try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
+      if (r.changes.length === 1) {
+        var ch = r.changes[0];
+        log('已加入 ' + gemZh(ch.key) + '宝石 ×' + amt + '(' + ch.from + ' → ' + ch.to + '),正在刷新生效…');
+      } else {
+        log('已加入全部 ' + r.changes.length + ' 种宝石,每种 ×' + amt + ',正在刷新生效…');
+      }
+      setTimeout(function(){ location.reload(); }, 150);
+    } catch(e){ log('宝石添加失败:' + ((e && e.message) || e)); }
+  }
+  root.querySelectorAll('[data-gem]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var amt = parseInt($('amtItem').value || '999', 10);
+      addGemsFlow([b.getAttribute('data-gem')], amt);
+    });
+  });
+  $('btnGemAll').addEventListener('click', function(){
+    var amt = parseInt($('amtItem').value || '999', 10);
+    addGemsFlow(GEM_ALL_KEYS.slice(), amt);
+  });
+
   // 图鉴
   $('btnDexDiag').addEventListener('click', function(){
     rescan().then(function(){ $('dexDiagOut').textContent = dexDiagText(); log('诊断已生成在图鉴页下方'); });
@@ -2068,7 +2166,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); var fa = document.documentElement.getAttribute('data-pct-forced'); if (fa && fa !== lastForcedAttr) { lastForcedAttr = fa; var fid = fa.split('@')[0]; if (forcePending && String(forcePending.id) === fid) { forcePending = null; log('指定遇怪已生效:#' + fid + ' 已指定到刚才那场野外遇敌,指定自动解除'); } } }, 2000);
   doScan();
