@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.56
+// @version      1.0.57
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -41,6 +41,7 @@
   v1.0.54(2026-12-07,用户要求「各种宝可方块也加进去」):资源页道具列表补齐 6 种宝可方块——查 bundle 道具名表原文定案:宝可方块共 6 种,都是普通 items 字典道具(taste-spicy 辣/Pokébloc Rouge、taste-sour 酸/Jaune、taste-dry 干/Bleu、taste-bitter 苦/Vert、taste-sweet 甜/Rose、mystery-candy 彩虹方块/Arc-en-ciel,进阶页刷口味用的就是它),现行 KNOWN_ITEMS 里一种都没有。做法仅把 6 条按此顺序追加进 KNOWN_ITEMS 末尾(总数 35→41):资源页行渲染、[data-add] 通用绑定、actAddItem→guardedApply 守卫落盘、warnOverSoft 超线警告全走现成路径,一行流程代码未动;十三处补丁与其余功能一律未动。离线验:新增 tools/test-v1054.cjs(先在 v1.0.53 上跑红 28 项:6 id 缺失/渲染行缺失/版本断言)——KNOWN_ITEMS 原 35 条逐字不变、新 6 条 id 与顺序/中文名对、6 个 id 在 bundle 名表原文逐字存在、套成品同款 itemRows 模板渲染 6 行齐;原十套复跑全过,十三处补丁命中数不变。实机待验:资源页点辣味方块 + 添加,看背包里数量涨。
   v1.0.56(2026-12-08,游戏更新 app.451f56eae2.js 适配):其余十二处补丁原样命中,只坏了战斗加速——新包里等待函数的形式参数名由 t 改成 s(de=()=>We.speed(),M=s=>K(s/de())),旧模式把等待函数参数名 t 写死、命中 0。修:速度模式把等待函数参数也改成捕获组 const <名>=()=><冒险>.speed(),<等>=<参>=><等2>(<参>/<名>())(新旧两包各命中恰 1),改写其余部分不变;test-bundle-patch/test-speed 同步改,落点断言改按本包自己的变量名与参数名推导,不再写死 t;两套测试的成品钉点由 v1.0.50 提到 v1.0.56(补丁块变了,镜像对账须跟新版)。离线验:十三处补丁在新包上命中 1/1/2/1/1/1/1/1/1/1/1/1/1、改后整包解析通过,原十二套测试复跑全过。实机待验同 v1.0.44。
   v1.0.55(2026-12-07,用户要求「做成和宝石一样的一键添加」):资源页道具列表下方新增「全部方块一键添加」按钮(款式对齐 v1.0.52 宝石的「全部一键添加」)——点一次按「添加数量(物品)」给 6 种方块各加同量:handler 先按单加同口径对 6 种逐种核算超线(现有+新增超经验线 9999 先 warnOverSoft 警告+确认,取消则整批不加),再 ensureBackup 后只调一次 guardedApply,改值函数 actAddCubes 在同一次应用里对 6 种各走一次 actAddItem(静音)、合并 touched、只出一行汇总日志——一次 diff/写回/刷新,不是模拟点 6 次单加。KNOWN_ITEMS、逐种添加、actAddItem/guardedApply 本体、宝石区、十三处补丁一律未动。离线验:新增 tools/test-v1055.cjs(先在 v1.0.54 上跑红:版本与 CUBES 段缺失)——CUBE_IDS 与 KNOWN_ITEMS 末尾 6 条逐字同序、object/array 两种背包夹具各 +N 且其余逐字不变、diffLeaves 叶补丁守卫重放不回滚、超线 confirm 拒绝时整批不应用;原十一套复跑全过,十三处补丁命中数不变。实机待验:资源页点「全部方块一键添加」,看 6 种方块数量齐涨。
+  v1.0.57(2026-12-11,用户删档重开、要求面板数据一起清):设置页「恢复首次改值前的自动备份」行后新增「清除面板数据」按钮——此前设置页只有恢复、没有清除入口,开关状态与自动备份删不掉。清除范围精确到面板自己写入的 4 把 localStorage 键(grep 源码 setItem 字面量定案:__pctToggles 开关状态/__pcTrainer_autoBackup 自动备份/__pctImport 导入守卫标记/__pctHatchNow 立即孵化守卫标记,其余 __pct* 全是 window 全局与 postMessage 字段不落存储),游戏的键(gachamon-save-v1、pokecatch-*、sb-*-auth-token)一律不碰;点击先 confirm 点明不可恢复,取消零删除;确认后删 4 键、内存守卫标记一并解除(防刷新前落盘写回;源码无 beforeunload 回写开关,已查)、150ms 刷新面板以默认状态重启。十三处补丁与其余功能一律未动。离线验:新增 tools/test-v1057.cjs(先在 v1.0.56 上跑红:版本与 PANELDATA 段缺失)——PANEL_KEYS 与独立 grep 对账、夹具确认清除后 4 把面板键全删且游戏键逐字不变、取消零删除零刷新;原十三套复跑全过,十三处补丁命中数不变。实机待验:设置页点「清除」,确认后刷新看开关回默认、日志不再报恢复上次开关。
 
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
@@ -67,7 +68,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.56';
+  var VERSION = '1.0.57';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random, moonMode: '' };
   // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
   var SHINY_CAP = 30;
@@ -1573,6 +1574,24 @@ function pctAdvMain(){
     } catch(e){ log('恢复失败:'+e.message); }
   }
 
+  /*__PANELDATA_START__*/
+  // ---------- 清除面板数据(v1.0.57) ----------
+  // 面板自己写入 localStorage 的键只有这 4 把(grep 源码 setItem 字面量定案):
+  // __pctToggles 开关状态 / __pcTrainer_autoBackup 自动备份 / __pctImport 导入守卫标记 / __pctHatchNow 立即孵化守卫标记。
+  // 其余 __pct* 全是 window 全局与 postMessage 字段,不落存储。游戏的键一律不碰。
+  var PANEL_KEYS = ['__pctToggles', '__pcTrainer_autoBackup', '__pctImport', '__pctHatchNow'];
+  function clearPanelData(log){
+    var ok = window.confirm('清除面板数据?\n将删除:开关状态、自动备份、面板残留标记(导入/孵化守卫)。\n清除后不可恢复,面板回到默认状态。\n不影响游戏存档与账号登录。确定清除?');
+    if (!ok) { log('已取消清除面板数据'); return false; }
+    PANEL_KEYS.forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} });
+    // 内存守卫标记一并解除,防刷新前游戏落盘时守卫再把标记写回来;源码无 beforeunload 回写开关,刷新即默认状态
+    guard.hatchNowUntil = 0; guard.importUntil = 0; guard.importSave = null; guard.byKey = {};
+    log('面板数据已清除(开关状态/自动备份/残留标记),正在刷新…');
+    setTimeout(function(){ location.reload(); }, 150);
+    return true;
+  }
+  /*__PANELDATA_END__*/
+
   // ---------- 面板 UI ----------
   var css = ''
   + '#pct{position:fixed;top:12px;right:12px;width:340px;max-height:92vh;overflow:auto;z-index:2147483647;background:#141824;color:#e8ecf4;border:1px solid #2e3850;border-radius:12px;font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5)}'
@@ -1655,6 +1674,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>重新加载游戏</span><button class="pri" id="btnSave">刷新页面</button></div>'
   +   '<div class="row"><span>导出备份(下载文件)</span><button id="btnBackup">导出</button></div>'
   +   '<div class="row"><span>恢复首次改值前的自动备份</span><button id="btnRestore">恢复</button></div>'
+  +   '<div class="row"><span>清除面板数据<br><small style="color:#8fa0bd">删掉面板自己的数据:开关状态、自动备份、残留标记(导入/孵化守卫),清除后不可恢复、面板回到默认状态;不影响游戏存档与账号登录</small></span><button id="btnClearPanel">清除</button></div>'
   +   '<div class="row"><span>导入备份文件(覆盖当前存档)<br><small style="color:#8fa0bd">选导出的 pokecatch-backup.json;只导入存档本体,不动当前账号登录;导入前自动备份当前档</small></span><button id="btnImport">导入</button></div>'
   +   '<div class="row"><span>存档体检(只读,不改任何数据)<br><small style="color:#8fa0bd">逐项查 12 类本地风险标记:hpMult/statMult 残留、越界数值、蛋盖章字段、孵化出身缺链与异色种子复算、闪光统计、金币/道具经验线、图鉴虚增、计数器自洽、外来档绑定、便签残留字段。纯读取:不写存档、不触发守卫;服务器侧四项(登记身份/签名/墙与交易记录/封禁状态)本地查不到,会明示</small></span><button id="btnAudit">开始体检</button></div>'
   +   '<pre id="auditOut" style="white-space:pre-wrap;word-break:break-all;font-size:10px;background:#0d1119;border:1px solid #232b40;border-radius:8px;padding:6px;max-height:260px;overflow:auto"></pre>'
@@ -2126,6 +2146,7 @@ function pctAdvMain(){
   $('btnSave').addEventListener('click', function(){ location.reload(); });
   $('btnBackup').addEventListener('click', function(){ backup(); log('备份文件已下载'); });
   $('btnRestore').addEventListener('click', function(){ restoreAutoBackup(log); });
+  $('btnClearPanel').addEventListener('click', function(){ clearPanelData(log); });
   $('btnImport').addEventListener('click', function(){ var f=$('pctFile'); if(f){ f.value=''; f.click(); } });
   // v1.0.49 存档体检:纯只读——只读存档快照与两个用户 id 做比对,不调用 guardedApply/writeBack,不写任何存储。
   $('btnAudit').addEventListener('click', function(){
@@ -2220,7 +2241,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。v1.0.53 起:无敌含免疫异常状态(补丁第十三处掐 STATUS.inflict 施加点,开无敌即免疫麻痹/烧伤/中毒/睡眠/冰冻/混乱,状态行看「状态免疫补丁:已打上」)。v1.0.54 起:资源页道具列表补齐 6 种宝可方块(辣/酸/干/苦/甜口味方块 + 彩虹方块,添加走现成道具路径)。v1.0.55 起:资源页道具列表下方加「全部方块一键添加」(6 种方块按添加数量各加一份、合并成一次落盘,任一种超 9999 先逐种弹确认)。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。v1.0.53 起:无敌含免疫异常状态(补丁第十三处掐 STATUS.inflict 施加点,开无敌即免疫麻痹/烧伤/中毒/睡眠/冰冻/混乱,状态行看「状态免疫补丁:已打上」)。v1.0.54 起:资源页道具列表补齐 6 种宝可方块(辣/酸/干/苦/甜口味方块 + 彩虹方块,添加走现成道具路径)。v1.0.55 起:资源页道具列表下方加「全部方块一键添加」(6 种方块按添加数量各加一份、合并成一次落盘,任一种超 9999 先逐种弹确认)。v1.0.57 起:设置页加「清除面板数据」(只删面板自己的开关状态/自动备份/残留标记,不可恢复,不碰游戏存档与登录)。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); var fa = document.documentElement.getAttribute('data-pct-forced'); if (fa && fa !== lastForcedAttr) { lastForcedAttr = fa; var fid = fa.split('@')[0]; if (forcePending && String(forcePending.id) === fid) { forcePending = null; log('指定遇怪已生效:#' + fid + ' 已指定到刚才那场野外遇敌,指定自动解除'); } } }, 2000);
   doScan();
