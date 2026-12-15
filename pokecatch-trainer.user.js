@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.57
+// @version      1.0.58
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -43,6 +43,8 @@
   v1.0.55(2026-12-07,用户要求「做成和宝石一样的一键添加」):资源页道具列表下方新增「全部方块一键添加」按钮(款式对齐 v1.0.52 宝石的「全部一键添加」)——点一次按「添加数量(物品)」给 6 种方块各加同量:handler 先按单加同口径对 6 种逐种核算超线(现有+新增超经验线 9999 先 warnOverSoft 警告+确认,取消则整批不加),再 ensureBackup 后只调一次 guardedApply,改值函数 actAddCubes 在同一次应用里对 6 种各走一次 actAddItem(静音)、合并 touched、只出一行汇总日志——一次 diff/写回/刷新,不是模拟点 6 次单加。KNOWN_ITEMS、逐种添加、actAddItem/guardedApply 本体、宝石区、十三处补丁一律未动。离线验:新增 tools/test-v1055.cjs(先在 v1.0.54 上跑红:版本与 CUBES 段缺失)——CUBE_IDS 与 KNOWN_ITEMS 末尾 6 条逐字同序、object/array 两种背包夹具各 +N 且其余逐字不变、diffLeaves 叶补丁守卫重放不回滚、超线 confirm 拒绝时整批不应用;原十一套复跑全过,十三处补丁命中数不变。实机待验:资源页点「全部方块一键添加」,看 6 种方块数量齐涨。
   v1.0.57(2026-12-11,用户删档重开、要求面板数据一起清):设置页「恢复首次改值前的自动备份」行后新增「清除面板数据」按钮——此前设置页只有恢复、没有清除入口,开关状态与自动备份删不掉。清除范围精确到面板自己写入的 4 把 localStorage 键(grep 源码 setItem 字面量定案:__pctToggles 开关状态/__pcTrainer_autoBackup 自动备份/__pctImport 导入守卫标记/__pctHatchNow 立即孵化守卫标记,其余 __pct* 全是 window 全局与 postMessage 字段不落存储),游戏的键(gachamon-save-v1、pokecatch-*、sb-*-auth-token)一律不碰;点击先 confirm 点明不可恢复,取消零删除;确认后删 4 键、内存守卫标记一并解除(防刷新前落盘写回;源码无 beforeunload 回写开关,已查)、150ms 刷新面板以默认状态重启。十三处补丁与其余功能一律未动。离线验:新增 tools/test-v1057.cjs(先在 v1.0.56 上跑红:版本与 PANELDATA 段缺失)——PANEL_KEYS 与独立 grep 对账、夹具确认清除后 4 把面板键全删且游戏键逐字不变、取消零删除零刷新;原十三套复跑全过,十三处补丁命中数不变。实机待验:设置页点「清除」,确认后刷新看开关回默认、日志不再报恢复上次开关。
 
+  v1.0.58(2026-12-15,用户拍板三项,明确玩单机用;干净云端号边界不变):①闪率硬顶取消——v1.0.46 的 30% 硬顶改回可设 1-100%(野外+蛋闪率同规):SHINY_CAP 30→100、clampPct30 改名 clampPct 全调用点同步、两输入框 max=100、页面门控收到 shinyPct 钳 100、patchEggsOnData 按 SHINY_CAP 钳不变、默认值不变(野外 10/蛋 30),存量 >30 的设置恢复时不再被压。面板两处文案改警告口径:拉满 100% 只适合单机/游客档,云端在线号拉满必封(朋友新号拉满刚玩就被封的先例)、异色进世界墙广播;蛋闪率文案同步注明盖章蛋缺出身链不能交换。②一键至尊宝石——查 bundle 定案:至尊宝石就是游戏 v0.6.2(2026-12-09)把蛋白石(Opales)改名的 Gemmes suprêmes,存 under.gems 键 "类型:4"(Underground 名表第 5 档 suprême、lt() 把至尊超级 tierIndex 5 映射到阶 4、GEM_PRICE 扩到 5 档),只存在 9 种属性(超能力/格斗/龙/飞行/水/地面/火/岩石/妖精=8 只至尊超级的属性并集,更新日志原文 9 types 对上);其他属性的 :4 键载入时会被 rankBack 净化随机转换成这 9 种之一,故按钮只给 9 种各加「添加数量(物品)」的量,不写 18 种。中文界面仍叫蛋白石(bundle 全文无「至尊」字样,翻译滞后),按钮按用户说法叫至尊。做法:宝石段加 SUPREME_TYPES/SUPREME_KEYS,addGemsOnData 合法键集扩到含至尊键(非 9 种的 :4 仍拒绝),走现成 addGemsFlow(叶补丁守卫+warnOverSoft 9999+150ms 刷新);72 种全部一键不含至尊。③一键超级石+一键异色超级石——查 bundle 定案存储:save.mega={g:{},s:{},…},g=普通、s=异色,键为石子 key(MEGA_GEMS 共 42 种,清单逐字抄 bundle),值 [ready,used];载入净化链每次载入跑 labOnce/releasedBack/oneEach/rankBack,其中 oneEach 把每种每侧 ready+used>1 的多余 ready 删掉(普通侧多余且异色未找到时转一颗异色),故语义为补齐:缺的写 [1,0],已有(含已用掉 [0,1])一律不动,刷数量会被削回。纯函数 fillMegaStonesOnData 返回 per-key 叶补丁,mega 其他字段(seen/n/q/wait/au/r0)一律不碰;落盘走 addGemsFlow 同款快速通道,全已有时零写入零刷新只报日志。面板文案明示单机向、云端号别点。十三处补丁一律未动。离线验:新增 tools/test-v1058.cjs(先在 v1.0.57 上跑红 23 项)——钳制 100 可达/101 压回/存量 80 不压、至尊 9 键写对且非至尊 :4 被拒、42 石 key 与 bundle MEGA_GEMS 逐字对账、空档补齐/已有不动/两侧不串/叶补丁重放不回滚;test-bundle-patch 的硬顶 30 旧断言按新拍板改新规格(断言过期非回归);全套十四套复跑全过,十三处补丁命中数不变。实机待验:单机档闪率拉 100 看只只闪、点一键至尊宝石看地下城至尊阶数量、点两超级石按钮看收藏超级石盒 42+42 齐。
+
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
   - "百分百捕获"为实验功能:临时改写 Math.random,会连带影响遇敌等随机判定,不用时请关闭。
@@ -68,11 +70,12 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.57';
+  var VERSION = '1.0.58';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random, moonMode: '' };
-  // v1.0.46 闪率硬顶:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,>30 一律压回 30
-  var SHINY_CAP = 30;
-  function clampPct30(v, dflt){ var n = parseInt(v, 10); if (!(n > 0)) n = dflt; return Math.min(SHINY_CAP, Math.max(1, n)); }
+  // 闪率钳:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,钳 1-100
+  // (v1.0.46 曾把上限压到 30 防云端号拉满被封;v1.0.58 用户拍板玩单机,放开到 100,警告留在面板文案)
+  var SHINY_CAP = 100;
+  function clampPct(v, dflt){ var n = parseInt(v, 10); if (!(n > 0)) n = dflt; return Math.min(SHINY_CAP, Math.max(1, n)); }
 
   // v1.0.4:随机数钩子必须运行在游戏页面本体里(油猴脚本在隔离环境里改 Math.random 游戏看不见)。
   // 做法:往页面注入一段主世界脚本,面板用 postMessage 把开关状态发给它。
@@ -92,7 +95,7 @@
       + 'try { document.documentElement.setAttribute("data-pct-hook", "1"); } catch(e){}'
       + 'window.addEventListener("message", function(e){'
       + '  var d = e.data; if (!d) return;'
-      + '  if (d.__pctRandom){ cap = !!d.__pctRandom.capture; shiny = Math.min(30, +d.__pctRandom.shinyPct || 0); hatchMin = +d.__pctRandom.hatchMin || 0; inv = !!d.__pctRandom.inv; speedMult = +d.__pctRandom.speedMult || 0; xpMult = +d.__pctRandom.xpMult || 0; phaseMode = d.__pctRandom.phase || ""; wxMode = d.__pctRandom.wx || ""; seasonMode = d.__pctRandom.season || ""; moonMode = d.__pctRandom.moon || ""; }'
+      + '  if (d.__pctRandom){ cap = !!d.__pctRandom.capture; shiny = Math.min(100, +d.__pctRandom.shinyPct || 0); hatchMin = +d.__pctRandom.hatchMin || 0; inv = !!d.__pctRandom.inv; speedMult = +d.__pctRandom.speedMult || 0; xpMult = +d.__pctRandom.xpMult || 0; phaseMode = d.__pctRandom.phase || ""; wxMode = d.__pctRandom.wx || ""; seasonMode = d.__pctRandom.season || ""; moonMode = d.__pctRandom.moon || ""; }'
       + '  if (d.__pctSample){ sampleUntil = Date.now() + (d.__pctSample.ms || 8000); sampleCounts = {}; sampleTotal = 0; }'
       + '  if (d.__pctCmd && d.__pctCmd.kind === "forceWild"){ var _fid = parseInt(d.__pctCmd.id, 10); if (_fid > 0) { var _flv = parseInt(d.__pctCmd.level, 10); forceWild = { id: _fid, level: (_flv >= 1 && _flv <= 100) ? _flv : 0 }; } else if (_fid === 0) { forceWild = null; } }'
       + '});'
@@ -210,7 +213,7 @@
   function saveToggles(){ try { localStorage.setItem('__pctToggles', JSON.stringify({ hp: state.toggles.hp, inv: state.toggles.inv, capture: state.toggles.capture, shiny: state.toggles.shiny, shinyPct: state.shinyPct, hatch: state.toggles.hatch, hatchMin: state.hatchMin, eggShiny: state.toggles.eggShiny, eggPct: state.eggPct, wxMode: state.wxMode, seasonMode: state.seasonMode, moonMode: state.moonMode, phaseMode: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult })); } catch(e){} }
   function loadToggles(){ try { var t = JSON.parse(localStorage.getItem('__pctToggles') || 'null'); return (t && typeof t === 'object') ? t : null; } catch(e){ return null; } }
   function sendRandomState(){
-    try { window.postMessage({ __pctRandom: { capture: state.toggles.capture, shinyPct: state.toggles.shiny ? clampPct30(state.shinyPct, 10) : 0, hatchMin: state.toggles.hatch ? state.hatchMin : 0, inv: !!state.toggles.inv, wx: state.wxMode, season: state.seasonMode, moon: state.moonMode, phase: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult } }, '*'); } catch(e){}
+    try { window.postMessage({ __pctRandom: { capture: state.toggles.capture, shinyPct: state.toggles.shiny ? clampPct(state.shinyPct, 10) : 0, hatchMin: state.toggles.hatch ? state.hatchMin : 0, inv: !!state.toggles.inv, wx: state.wxMode, season: state.seasonMode, moon: state.moonMode, phase: state.phaseMode, speedMult: state.speedMult, xpMult: state.xpMult } }, '*'); } catch(e){}
   }
   // v1.0.34:进阶模块注入页面本体(升阶/口味调游戏原生接口,模块本体见 pctAdvMain)
 /* pctAdvMain —— 页面本体里运行的「进阶」模块(v1.0.34 新增)。
@@ -1034,10 +1037,16 @@ function pctAdvMain(){
   var GEM_TIERS = ['普通','少见','稀有','传说'];
   var GEM_ALL_KEYS = [];
   GEM_TYPES.forEach(function(t){ for (var ti = 0; ti < 4; ti++) GEM_ALL_KEYS.push(t[0] + ':' + ti); });
+  // 至尊宝石(v1.0.58):游戏 v0.6.2(2026-12-09)把蛋白石(Opales)改名 Gemmes suprêmes,阶 4、键 "类型:4",
+  // 只存在 9 种属性(更新日志原文 Psy/Combat/Dragon/Vol/Eau/Sol/Feu/Roche/Fée;=8 只至尊超级的属性并集,
+  // Underground 的 lt() 把至尊超级 tierIndex 5 映射到阶 4)。其他属性的 :4 键载入时会被 rankBack 净化
+  // 随机转换成这 9 种之一,所以只写这 9 种;中文界面仍叫蛋白石(bundle 无「至尊」字样,翻译滞后)。
+  var SUPREME_TYPES = ['psychic','fighting','dragon','flying','water','ground','fire','rock','fairy'];
+  var SUPREME_KEYS = SUPREME_TYPES.map(function(t){ return t + ':4'; });
   function gemZh(key){
     var p = String(key).split(':'); var zh = p[0];
     GEM_TYPES.forEach(function(x){ if (x[0] === p[0]) zh = x[1]; });
-    var tier = GEM_TIERS[parseInt(p[1], 10)];
+    var tier = (p[1] === '4') ? '至尊' : GEM_TIERS[parseInt(p[1], 10)];
     return zh + '·' + (tier || p[1]);
   }
   // 纯函数:给 data.under.gems 里的 keys 各加 amount,只动 gems;返回 per-key 叶补丁——守卫重放时 setPath
@@ -1047,7 +1056,7 @@ function pctAdvMain(){
     if (!isObj(data) || Array.isArray(data) || !Array.isArray(keys)) return res;
     var amt = Math.floor(+amount);
     if (!isFinite(amt) || amt <= 0) return res;
-    var valid = {}; GEM_ALL_KEYS.forEach(function(k){ valid[k] = 1; });
+    var valid = {}; GEM_ALL_KEYS.forEach(function(k){ valid[k] = 1; }); SUPREME_KEYS.forEach(function(k){ valid[k] = 1; });
     var todo = [];
     keys.forEach(function(k){ if (valid[k] && todo.indexOf(k) < 0) todo.push(k); });
     if (!todo.length) return res;
@@ -1064,6 +1073,39 @@ function pctAdvMain(){
     return res;
   }
   /*__GEMS_END__*/
+  /*__MEGA_START__*/
+  // ---------- 超级石(v1.0.58) ----------
+  // 存储定案(bundle Mega 模块实证):主存档 save.mega={g:{},s:{},…},g=普通超级石、s=异色超级石,
+  // 键为石子 key(MEGA_GEMS 共 42 种,清单逐字抄 bundle),值 [ready, used](state=ready/used/null;
+  // give=[ready+n,used],超级进化=[ready-1,used+1],退回反之)。载入净化链每次载入跑:
+  // labOnce(喷火龙石去重)/releasedBack(used 超过自有超级数→退回 ready)/
+  // oneEach(每种每侧 ready+used>1 把多余 ready 删掉,普通侧多余且异色未找到时转一颗异色)/rankBack。
+  // 故语义为补齐:ready+used=0 才写 [1,0],已有(含已用掉 [0,1])一律不动——叠加刷数量会被 oneEach 削回。
+  // mega 其他字段(seen/n/q/wait/au/r0 等游戏记账)一律不碰;seen 不动,新补的石子在收藏里显示 NEW 属正常。
+  var MEGA_STONE_KEYS = ['venusaurite','charizardite-x','charizardite-y','blastoisinite','beedrillite','pidgeotite','alakazite','slowbronite','gengarite','kangaskhanite','pinsirite','gyaradosite','aerodactylite','ampharosite','steelixite','scizorite','heracronite','houndoominite','tyranitarite','sceptilite','blazikenite','swampertite','gardevoirite','sablenite','mawilite','aggronite','medichamite','manectite','sharpedonite','cameruptite','altarianite','banettite','absolite','glalitite','salamencite','metagrossite','lopunnite','garchompite','lucarionite','abomasite','galladite','audinite'];
+  // 纯函数:把 data.mega 的一侧(g 普通/s 异色)42 种补齐到至少 1 颗,返回 per-key 叶补丁(守卫重放只落石子格)。
+  function fillMegaStonesOnData(data, shiny){
+    var res = { patches: [], changes: [], already: 0, createdMega: false };
+    if (!isObj(data) || Array.isArray(data)) return res;
+    if (!isObj(data.mega) || Array.isArray(data.mega)) { data.mega = { g: {}, s: {} }; res.createdMega = true; }
+    var side = shiny ? 's' : 'g';
+    if (!isObj(data.mega[side]) || Array.isArray(data.mega[side])) data.mega[side] = {};
+    var box = data.mega[side];
+    MEGA_STONE_KEYS.forEach(function(k){
+      var e = box[k];
+      var ready = 0, used = 0;
+      if (Array.isArray(e)) {
+        ready = Math.max(0, Math.floor(+e[0] || 0));
+        used = Math.max(0, Math.floor(+e[1] || 0));
+      }
+      if (ready + used >= 1) { res.already++; return; }
+      box[k] = [1, 0];
+      res.changes.push({ key: k });
+      res.patches.push({ path: ['mega', side, k], value: [1, 0] });
+    });
+    return res;
+  }
+  /*__MEGA_END__*/
   /*__CUBES_START__*/
   // ---------- 宝可方块一键添加(v1.0.55) ----------
   // 6 种方块都是普通 items 道具(v1.0.54 已进 KNOWN_ITEMS 末尾,可逐种添加);这里补宝石同款「一键全加」:
@@ -1631,7 +1673,7 @@ function pctAdvMain(){
   + '<div class="pg on" id="pg-battle">'
   +   '<div class="row"><span>无敌(战斗不受伤害)<br><small style="color:#8fa0bd">加载前补丁掐住全游戏唯一的伤害结算点:自己的宝可梦受到的伤害直接归零(状态行看「无敌补丁:已打上」)。含免疫麻痹/烧伤/中毒等异常状态(麻痹/烧伤/中毒/睡眠/冰冻/混乱都挂不上,状态行看「状态免疫补丁:已打上」;已挂上的毒/烧伤害本来就走伤害结算点、同样归零)。不改存档、不钉血池——没有 hpMult、没有几十万血,交换不用清理。团战/世界Boss 是另一套引擎+服务器记账,不在此覆盖内</small></span><label class="sw"><input type="checkbox" id="tgHp"><i></i></label></div>'
   +   '<div class="row"><span>百分百捕获<br><small style="color:#8fa0bd" id="hookStat">页面钩子:检测中…</small><br><small style="color:#8fa0bd">已按游戏源码定位扔球判定:只砸扔球的4次摇晃判定,不碰伤害/遇敌;开启时可能略卡,建议×1速度;另有金果增益×1.5常驻兜底</small></span><label class="sw"><input type="checkbox" id="tgCap"><i></i></label></div>'
-  +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。<b>硬顶 30%</b>(v1.0.46 起输入框、存档恢复、页面门控三层钳死,存量超过 30 的设置自动压回):已有朋友在新号拉满 100% 刚玩就被封——满闪+新号统计上不可能,别试。云端在线时异色记录会进世界墙给其他玩家看,低调点。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="30" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。可设 1-100%(v1.0.58 起取消 v1.0.46 的 30% 硬顶)。<b>拉满 100% 只适合单机/游客档</b>:已有朋友在新号拉满刚玩就被封——满闪+新号统计上不可能,云端在线号拉满必封;异色记录还会进世界墙给其他玩家看。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
   +   '<div class="row"><span>战斗加速 ×10 / ×20(只改播放速度)<br><small style="color:#8fa0bd">只掐战斗动画的播放速度:加载前补丁把战斗模块唯一的 ie()=Adventure.speed() 改成「开着就按这里的倍率、关着走游戏原速」(状态行看「战斗加速补丁:已打上」)。倍率只存在便签设置里,存档里的速度值不动、还是游戏自己的 ×1/×3,云端看不到。只在单人野外战斗用;团战/传奇区/精英/世界Boss 是服务器计时的场合,先切回 ×1。×20 时个别动画可能跳帧,先拿普通野外战斗试。点后立即生效(下一段动画起),默认 ×1(关)</small></span><span><button id="btnSpeed1">×1</button> <button id="btnSpeed10">×10</button> <button id="btnSpeed20">×20</button></span></div>'
   +   '<div class="row"><span>时段强制(白天 / 夜晚)<br><small style="color:#8fa0bd">有些物种、神兽只在夜晚(或白天)的遇敌表里。加载前补丁掐住游戏唯一的时段判定(状态行看「时段补丁:已打上」):强制后遇敌立即按所选时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上。判定只读本地时钟、不写存档,强制值只存便签设置;天气另有下一行开关;洞窟/室内场景游戏按室内处理、与时段无关。默认跟随系统</small></span><span><button id="btnPhaseAuto">跟随系统</button> <button id="btnPhaseDay">强制白天</button> <button id="btnPhaseNight">强制夜晚</button></span></div>'
   +   '<div class="row"><span>天气强制(全 10 种 + 晴天)<br><small style="color:#8fa0bd">天气是纯客户端的确定性生成(地点气候表 × 每小时时段槽哈希),不是服务器下发。加载前补丁掐住当前天气的唯一出口 WEATHER.current(遇敌条件、属性倍率、天气伤害全走它;状态行看「天气补丁:已打上」):枚举以游戏源码 CONFIG.WEATHER.TYPES 为准共 10 种,外加无天气的晴天;雨系代码里只有小雨(rain)与暴雨(storm)两档,没有独立的「大雨」,不编造。强制只改当前天气,未来时段的预报仍按系统生成;地点自带写死天气与室内无天气排在强制之前(与游戏自带覆盖同优先级)。不写存档,默认跟随系统</small></span><span><button id="btnWxAuto">跟随系统</button> <button id="btnWxClear">晴天</button> <button id="btnWxSun">大晴天</button> <button id="btnWxRain">小雨</button> <button id="btnWxStorm">暴雨</button> <button id="btnWxSnow">雪天</button> <button id="btnWxBlizzard">暴风雪</button> <button id="btnWxSand">沙暴</button> <button id="btnWxAsh">火山灰</button> <button id="btnWxFog">雾</button> <button id="btnWxBreeze">微风</button> <button id="btnWxGale">大风</button></span></div>'
@@ -1645,7 +1687,7 @@ function pctAdvMain(){
   + '<div class="pg" id="pg-res">'
   +   '<div class="row"><span>全部蛋立即孵化(寄养屋)<br><small style="color:#8fa0bd">把所有蛋的孵化时间直接改到现在,刷新后点蛋即可孵化;蛋的异色在下蛋时已定,不受影响。点时只能开一个游戏标签;刷新后若还在倒计时,再刷新一次(守卫已钉住落盘)</small></span><button id="btnHatchNow">执行</button></div>'
   +   '<div class="row"><span>新蛋孵化缩短<br><small style="color:#8fa0bd">开启后,新下的蛋按右边分钟数孵化(原版 240 分钟=4 小时,即游戏上限 HATCH_MIN);靠加载前补丁改下蛋那一行(状态行看「孵蛋补丁:已打上」),已存在的蛋用上面按钮</small></span><span><input type="number" id="amtHatch" value="5" min="1" max="240" style="width:56px"> 分钟 <label class="sw"><input type="checkbox" id="tgHatch"><i></i></label></span></div>'
-  +   '<div class="row"><span>蛋闪率(独立于野外闪率)<br><small style="color:#8fa0bd">开启后,守卫在落盘时给每颗还没定性的蛋按右边概率预定异色(孵化时游戏先认蛋上的异色标记,所以有效);把概率调高后,之前在低概率下没中的蛋会按新概率补掷一次。<b>硬顶 30%</b>(v1.0.46 起与野外闪率同规三层钳死,旧存量 50% 会自动压回 30)。已孵出的蛋不变</small></span><span><input type="number" id="amtEggPct" value="30" min="1" max="30" style="width:56px">% <label class="sw"><input type="checkbox" id="tgEggShiny"><i></i></label></span></div>'
+  +   '<div class="row"><span>蛋闪率(独立于野外闪率)<br><small style="color:#8fa0bd">开启后,守卫在落盘时给每颗还没定性的蛋按右边概率预定异色(孵化时游戏先认蛋上的异色标记,所以有效);把概率调高后,之前在低概率下没中的蛋会按新概率补掷一次。可设 1-100%(v1.0.58 起与野外闪率同规取消 30% 硬顶)。<b>拉满只适合单机/游客档</b>:盖章蛋孵出的闪缺服务器出身链、不能交换,云端号批量出闪同样扎眼。已孵出的蛋不变</small></span><span><input type="number" id="amtEggPct" value="30" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgEggShiny"><i></i></label></span></div>'
   +   '<div class="row"><span>蛋闪预知(只读,不改任何数据)<br><small style="color:#8fa0bd">每颗蛋是闪还是不闪,下蛋那一刻就由游戏公式定死了(蛋的序号+你的训练家种子),开蛋时服务器复算同一套公式再签名。这里只是<b>提前把服务器会掷出的结果算给你看</b>:只孵「预测闪」的蛋,孵出的闪出身链完整(ek/签名齐全),满 24 小时就能交换。带 shiny 字段的<b>盖章蛋</b>不走服务器开蛋,孵出闪缺出身、不能交换,列表里会单独标出来。本功能纯读取:不写存档、不触发守卫、不发任何命令</small></span><button id="btnEggPred">预知</button></div>'
   +   '<div id="eggPredOut" style="font-size:11px;line-height:1.7"></div>'
   +   '<div class="row"><span>宝可梦币 ₽(字段 money)<br><small style="color:#8fa0bd">无游戏上限(代码里金币没封顶);经验线:总量别超 100 亿——那是你自改到过、没出事的观察值,不保证安全;超过会先弹确认再执行</small></span><span><input type="number" id="amtCoin" value="999999"> <button id="btnCoin">添加</button></span></div>'
@@ -1655,6 +1697,8 @@ function pctAdvMain(){
   +   '<div class="row"><span>宝可方块(全 6 种)<br><small style="color:#8fa0bd">6 种方块(辣/酸/干/苦/甜口味方块 + 彩虹方块)都是背包 items 道具,逐种添加在上面列表里;这里一键给 6 种各加「添加数量(物品)」的量,合并成一次落盘,任一种超 9999 会先弹确认</small></span><button id="btnCubeAll">全部方块一键添加</button></div>'
   +   '<div class="row"><span>属性宝石(全 72 种)<br><small style="color:#8fa0bd">宝石不在背包 items 里,存在存档 under.gems,游戏无硬上限(升阶/合成按颗消费);数量按上面「添加数量(物品)」,点每行阶按钮给单个种类加,单种超 9999 会先弹确认</small></span><button id="btnGemAll">全部一键添加</button></div>'
   +   '<div id="gemList">'+gemRows+'</div>'
+  +   '<div class="row"><span>至尊宝石(9 种)<br><small style="color:#8fa0bd">至尊超级(超梦/拉帝欧斯/原始盖欧卡等 8 只)升阶专用,原名蛋白石;游戏里只有超能力/格斗/龙/飞行/水/地面/火/岩石/妖精 9 种属性存在,其他属性没有至尊阶。数量按上面「添加数量(物品)」,单种超 9999 会先弹确认</small></span><button id="btnGemSupreme">一键至尊宝石</button></div>'
+  +   '<div class="row"><span>超级石盒(42 种)<br><small style="color:#8fa0bd">一键把 42 种超级石补齐:缺的补 1 颗,已有的(含已用掉的)不动——游戏载入时会把每种多余的石子削回 1 颗,刷数量没用。普通超级石只能用于普通宝可梦,异色超级石只能用于异色宝可梦。<b>单机向</b>:云端号别点,石子来源服务器可审计</small></span><span><button id="btnMegaStone">一键超级石(42 颗普通)</button> <button id="btnMegaStoneShiny">一键异色超级石(42 颗)</button></span></div>'
   + '</div>'
 
   + '<div class="pg" id="pg-dex">'
@@ -1831,7 +1875,7 @@ function pctAdvMain(){
     saveToggles();
   });
   function updateRandomHook(){
-    state.shinyPct = clampPct30(state.shinyPct, 10);
+    state.shinyPct = clampPct(state.shinyPct, 10);
     sendRandomState(); // 钩子在页面本体里,面板只发状态
   }
   $('tgCap').addEventListener('change', function(){
@@ -1841,15 +1885,15 @@ function pctAdvMain(){
     saveToggles();
   });
   $('tgShiny').addEventListener('change', function(){
-    state.shinyPct = clampPct30($('amtShiny').value, 10); $('amtShiny').value = state.shinyPct;
+    state.shinyPct = clampPct($('amtShiny').value, 10); $('amtShiny').value = state.shinyPct;
     state.toggles.shiny=this.checked; guard.buffShiny=this.checked; installGuard(); updateRandomHook();
     if (this.checked) { ensureBackup(); log('闪率提升 开:约 '+state.shinyPct+'% 的遇敌出闪(种子钩子 Game.fixedRoll 按百分比判闪;星星果增益常驻打底);寄养屋的蛋同步按此概率出闪'); }
     else log('闪率提升 关');
     saveToggles();
   });
   $('amtShiny').addEventListener('change', function(){
-    state.shinyPct = clampPct30(this.value, 10); this.value = state.shinyPct;
-    if (state.toggles.shiny) { updateRandomHook(); log('闪率改为 '+state.shinyPct+'%(硬顶 30)'); }
+    state.shinyPct = clampPct(this.value, 10); this.value = state.shinyPct;
+    if (state.toggles.shiny) { updateRandomHook(); log('闪率改为 '+state.shinyPct+'%'); }
     saveToggles();
   });
   // v1.0.44 战斗加速:倍率只存在便签设置里(state.speedMult,0=关/10/20),经 postMessage 交给页面钩子;
@@ -1975,13 +2019,13 @@ function pctAdvMain(){
   (function(){
     var t = loadToggles(); if (!t) return;
     var restored = [];
-    if (t.shinyPct) { state.shinyPct = clampPct30(t.shinyPct, 10); var aIn = $('amtShiny'); if (aIn) aIn.value = state.shinyPct; }
+    if (t.shinyPct) { state.shinyPct = clampPct(t.shinyPct, 10); var aIn = $('amtShiny'); if (aIn) aIn.value = state.shinyPct; }
     if (t.inv || t.hp) { state.toggles.inv = true; var c1 = $('tgHp'); if (c1) c1.checked = true; restored.push('无敌'); }
     if (t.capture) { state.toggles.capture = true; guard.buffCap = true; var c2 = $('tgCap'); if (c2) c2.checked = true; restored.push('百分百捕获'); }
     if (t.shiny) { state.toggles.shiny = true; guard.buffShiny = true; var c3 = $('tgShiny'); if (c3) c3.checked = true; restored.push('闪率' + state.shinyPct + '%'); }
     if (t.hatchMin) { state.hatchMin = Math.min(240, Math.max(1, parseInt(t.hatchMin, 10) || 5)); var hIn = $('amtHatch'); if (hIn) hIn.value = state.hatchMin; }
     if (t.hatch) { state.toggles.hatch = true; var c4 = $('tgHatch'); if (c4) c4.checked = true; restored.push('孵蛋缩短' + state.hatchMin + '分钟'); }
-    if (t.eggPct) { state.eggPct = clampPct30(t.eggPct, 30); var eIn = $('amtEggPct'); if (eIn) eIn.value = state.eggPct; }
+    if (t.eggPct) { state.eggPct = clampPct(t.eggPct, 30); var eIn = $('amtEggPct'); if (eIn) eIn.value = state.eggPct; }
     if (t.eggShiny) { state.toggles.eggShiny = true; var c5 = $('tgEggShiny'); if (c5) c5.checked = true; restored.push('蛋闪率' + state.eggPct + '%'); }
     if (t.speedMult) { state.speedMult = (t.speedMult === 10 || t.speedMult === 20) ? t.speedMult : 0; if (state.speedMult) restored.push('战斗加速×' + state.speedMult); }
     if (t.xpMult) { state.xpMult = (t.xpMult === 8 || t.xpMult === 10 || t.xpMult === 20) ? t.xpMult : 0; if (state.xpMult) restored.push('经验倍率×' + state.xpMult); }
@@ -2033,16 +2077,16 @@ function pctAdvMain(){
     saveToggles();
   });
   $('tgEggShiny').addEventListener('change', function(){
-    state.eggPct = clampPct30($('amtEggPct').value, 30); $('amtEggPct').value = state.eggPct;
+    state.eggPct = clampPct($('amtEggPct').value, 30); $('amtEggPct').value = state.eggPct;
     state.toggles.eggShiny = this.checked;
     if (this.checked) { ensureBackup(); installGuard(); log('蛋闪率 开:每颗未定性的蛋在落盘时按 ' + state.eggPct + '% 概率预定异色;配合「全部蛋立即孵化」马上能验。调高概率后旧蛋会补掷'); }
     else log('蛋闪率 关');
     saveToggles();
   });
   $('amtEggPct').addEventListener('change', function(){
-    state.eggPct = clampPct30(this.value, 30);
+    state.eggPct = clampPct(this.value, 30);
     this.value = state.eggPct;
-    if (state.toggles.eggShiny) log('蛋闪率改为 ' + state.eggPct + '%(硬顶 30):之前在更低概率下没中的蛋,下次落盘时按新概率补掷');
+    if (state.toggles.eggShiny) log('蛋闪率改为 ' + state.eggPct + '%:之前在更低概率下没中的蛋,下次落盘时按新概率补掷');
     saveToggles();
   });
   $('btnCoin').addEventListener('click', function(){
@@ -2078,7 +2122,7 @@ function pctAdvMain(){
 
   // 属性宝石添加(v1.0.52):btnLv 快速通道同款——读主存档新鲜原文、纯函数改、守卫 per-key 叶补丁兜底、写回即刷新。
   // 不用 guardedApply 的 diff:under 或 gems 缺失时 diff 会生成整对象补丁,守卫重放会回滚游戏期间的 under 进展。
-  function addGemsFlow(keys, amt){
+  function addGemsFlow(keys, amt, label){
     try {
       if (!(amt > 0)) { log('宝石数量不对,先在「添加数量(物品)」里填正数'); return; }
       var key = null;
@@ -2106,7 +2150,7 @@ function pctAdvMain(){
         var ch = r.changes[0];
         log('已加入 ' + gemZh(ch.key) + '宝石 ×' + amt + '(' + ch.from + ' → ' + ch.to + '),正在刷新生效…');
       } else {
-        log('已加入全部 ' + r.changes.length + ' 种宝石,每种 ×' + amt + ',正在刷新生效…');
+        log('已加入' + (label || '全部 ') + r.changes.length + ' 种宝石,每种 ×' + amt + ',正在刷新生效…');
       }
       setTimeout(function(){ location.reload(); }, 150);
     } catch(e){ log('宝石添加失败:' + ((e && e.message) || e)); }
@@ -2121,6 +2165,39 @@ function pctAdvMain(){
     var amt = parseInt($('amtItem').value || '999', 10);
     addGemsFlow(GEM_ALL_KEYS.slice(), amt);
   });
+  $('btnGemSupreme').addEventListener('click', function(){
+    var amt = parseInt($('amtItem').value || '999', 10);
+    addGemsFlow(SUPREME_KEYS.slice(), amt, '至尊 ');
+  });
+
+  // 超级石补齐(v1.0.58):addGemsFlow 同款快速通道——读主存档新鲜原文、纯函数补齐、守卫 per-key 叶补丁兜底、写回即刷新。
+  // 全已有时零写入零刷新,只报一行日志。
+  function fillMegaFlow(shiny){
+    try {
+      var key = null;
+      state.sources.forEach(function(s2){ if (!key && s2.kind === 'local' && isObj(s2.data) && Array.isArray(s2.data.mons) && isObj(s2.data.dex)) key = s2.key; });
+      if (!key) key = 'gachamon-save-v1';
+      var raw = localStorage.getItem(key);
+      if (!raw) { log('未找到主存档,超级石未补'); return; }
+      var data = JSON.parse(raw);
+      if (!isObj(data) || Array.isArray(data)) { log('主存档结构异常,超级石未补'); return; }
+      var r = fillMegaStonesOnData(data, shiny);
+      var name = shiny ? '异色超级石' : '普通超级石';
+      if (!r.changes.length) { log(name + ' 42 种已齐(已有 ' + r.already + ' 种),没有可补的'); return; }
+      ensureBackup();
+      var now = Date.now();
+      data.updatedAt = now + 120000;
+      if (typeof data.lastSaved === 'number') data.lastSaved = now;
+      guard.byKey[key] = (guard.byKey[key] || []).concat(r.patches);
+      installGuard();
+      guard.bypass = true;
+      try { localStorage.setItem(key, JSON.stringify(data)); } finally { guard.bypass = false; }
+      log('已补齐 ' + r.changes.length + ' 颗' + name + '(已有 ' + r.already + ' 种未动),正在刷新生效…');
+      setTimeout(function(){ location.reload(); }, 150);
+    } catch(e){ log('超级石补齐失败:' + ((e && e.message) || e)); }
+  }
+  $('btnMegaStone').addEventListener('click', function(){ fillMegaFlow(false); });
+  $('btnMegaStoneShiny').addEventListener('click', function(){ fillMegaFlow(true); });
 
   // 图鉴
   $('btnDexDiag').addEventListener('click', function(){
@@ -2241,7 +2318,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率硬顶 30%(输入、恢复、门控三层钳死)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。v1.0.53 起:无敌含免疫异常状态(补丁第十三处掐 STATUS.inflict 施加点,开无敌即免疫麻痹/烧伤/中毒/睡眠/冰冻/混乱,状态行看「状态免疫补丁:已打上」)。v1.0.54 起:资源页道具列表补齐 6 种宝可方块(辣/酸/干/苦/甜口味方块 + 彩虹方块,添加走现成道具路径)。v1.0.55 起:资源页道具列表下方加「全部方块一键添加」(6 种方块按添加数量各加一份、合并成一次落盘,任一种超 9999 先逐种弹确认)。v1.0.57 起:设置页加「清除面板数据」(只删面板自己的开关状态/自动备份/残留标记,不可恢复,不碰游戏存档与登录)。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率可设 1-100%(v1.0.58 取消 30% 硬顶,拉满只适合单机/游客档,云端号拉满必封)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。v1.0.53 起:无敌含免疫异常状态(补丁第十三处掐 STATUS.inflict 施加点,开无敌即免疫麻痹/烧伤/中毒/睡眠/冰冻/混乱,状态行看「状态免疫补丁:已打上」)。v1.0.54 起:资源页道具列表补齐 6 种宝可方块(辣/酸/干/苦/甜口味方块 + 彩虹方块,添加走现成道具路径)。v1.0.55 起:资源页道具列表下方加「全部方块一键添加」(6 种方块按添加数量各加一份、合并成一次落盘,任一种超 9999 先逐种弹确认)。v1.0.57 起:设置页加「清除面板数据」(只删面板自己的开关状态/自动备份/残留标记,不可恢复,不碰游戏存档与登录)。v1.0.58 起:资源页加「一键至尊宝石」(9 种至尊阶,原蛋白石)与「一键超级石/异色超级石」(42 种补齐,已有的不动);闪率与蛋闪率放开到 100%(单机向,云端号别拉满)。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); var fa = document.documentElement.getAttribute('data-pct-forced'); if (fa && fa !== lastForcedAttr) { lastForcedAttr = fa; var fid = fa.split('@')[0]; if (forcePending && String(forcePending.id) === fid) { forcePending = null; log('指定遇怪已生效:#' + fid + ' 已指定到刚才那场野外遇敌,指定自动解除'); } } }, 2000);
   doScan();
