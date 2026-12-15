@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.62
+// @version      1.0.63
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -53,6 +53,7 @@
   v1.0.61(2026-12-15,用户点战斗加速 ×20 实测没效果,查 bundle 定案):主补丁没坏——被掐的 M=()=>Ze.speed() 在冒险作用域 73 处调用、等待 B(s)=W(s/M()) 49 处,战斗播放全走 M/B;Adventure.speed() 的 SPEEDS=[1,4]、SPEED_PACE={4:2.5},游戏 UI「×3」实际倍率 2.5,×20 理论快 8 倍;钩子 speedMult 收发逐字核过无误。吃掉效果的是三处游戏自带硬顶(新旧两包各命中恰 1):①步进限速 Dn——Adventure.step 是令牌桶(容量 30、回充 kr=1.25*2.5/325≈0.00962/ms,持续约 9.6 步/秒,与面板倍率无关),每只怪约 4 步,持续节奏钉在约 417ms/只下限;②捕获序列速度钳 Math.min(4,speed)——CaptureFX 等待合计 4210ms,游戏 ×3 约 1684ms、×20 被钳到 4 也要约 1052ms,只快 1.6 倍,野外循环总周期只快约 1.9 倍;③捕获变体 sqrt 钳 Math.min(2,sqrt(speed)) 除数封顶 2。另查 BattleFX/CaptureFX 内反克隆时间炸弹只对非官方域名触发,pokecatch-online.app 哈希命中白名单直接返回,与本问题无关、不碰。本版速度补丁追加三处子改写(结构式全捕获组):Dn 回充乘因子(倍率>0?倍率/2.5:1,2.5 出处 SPEED_PACE 最高档实际倍率;×20 时限速约 77 步/秒)、捕获钳 4 改 Math.max(4,倍率)、sqrt 钳 2 改 Math.max(2,sqrt(倍率));倍率关(0)时三处与原版逐字等价。档位仍 ×1/×10/×20(病在硬顶不在档位),面板文案补明硬顶一并放开,团战切回 ×1 警告保留。离线验:新增 tools/test-v1061.cjs(先在 v1.0.60 上跑红 16 项)——钩子补丁块实跑两包三处子改写各命中恰 1、原硬顶文本退役、数值语义(×20 因子 8/捕获钳 20/sqrt(20),关时 1/2.5/sqrt(2.5) 原版等价);test-bundle-patch patchAll 同步三处子改写并对账计数,成品钉点随版提到 v1.0.61;test-speed 钉点随版;test-v1060 改指冻结的 v1.0.60 成品;全套十七套复跑全过,十三处主计数不变。实机待验:游客档点 ×20 打野外/训练师战看动画与捕获序列明显变快。
   v1.0.62(2026-12-15,用户拍板「直接加速加个*50*100」):战斗加速加 ×50/×100 两档——v1.0.61 三处硬顶子改写公式(步进限速因子=倍率/2.5、捕获钳=Math.max(4,倍率)、sqrt 钳=Math.max(2,sqrt(倍率)))对任意倍率成立、钩子 speedMult 透传无钳制,本版只加档位接线:面板战斗加速行加 btnSpeed50/btnSpeed100 两按钮绑定 setSpeedMult(50/100),__pctToggles 恢复校验由只认 10/20 扩到认 10/20/50/100,MODE_BTNS 战斗加速组加两档选中态高亮跟随;面板标题改「战斗加速 ×10 / ×20 / ×50 / ×100」,跳帧提醒改高倍率口径(×50/×100 动画基本跳过、只剩结果),团战/传奇区/精英/世界Boss 切回 ×1 警告加重,setSpeedMult 日志对 ≥50 档追加同款提醒。离线验:新增 tools/test-v1062.cjs(先在 v1.0.61 上跑红 10 项)——两按钮与绑定在位、恢复认 50/100、MODE_BTNS 五档假 DOM 高亮跟随、数值语义(×100 时 Dn 因子 40/捕获钳 100/sqrt 钳 10,×50 时 20/50/sqrt(50));test-bundle-patch/test-speed 钉点随版提到 v1.0.62(写死三档/只认 10/20 的旧断言按新规格更新,断言过期非回归),test-v1061 改指冻结的 v1.0.61 成品;全套十八套复跑全过,十三处主计数不变。实机待验:游客档点 ×50/×100 打野外看动画基本跳过、只剩结果,刷新后高亮仍在对应档。
 
+  v1.0.63(2026-12-15,用户反馈「页面做好看点,现在很挤,排列整齐一点」):面板排版美化,只改样式不改功能——改前无头浏览器截图五页签定案挤因:行式布局里标题+长说明与右侧控件列抢宽度,控件列被挤压,模式按钮逐字竖排(「跟随系统」竖成一列)、「执行/预知」逐字换行、输入框+%+开关上下堆叠、标题栏按钮换行。修法:行距放宽(行 padding 5→11、页内边距统一),标题列 flex 保底、说明小字成块行高 1.65 与标题分层,控件列不换行右对齐成线、按钮 white-space:nowrap 统一高度,输入框统一 68px 右对齐;六组模式按钮(战斗加速/经验倍率/时段/天气/季节/月相)及超级石/升阶/刷口味动作行改整行排布(class=grp,按钮等宽 flex:1 自动换行成网格,天气 12 档两行排齐);状态行 #hookStat 成块带底色,日志区行高 1.7 高度 108;资源页物品/宝石密集行行高收紧一致、宝石阶按钮等宽、行内 id 小字保持行内;面板宽 356 且 max-width:calc(100vw - 16px) 窄屏不溢出;开关略放大(40×22,.sw display:inline-block 关键样式保留),页签/模式按钮 .on 配色统一 #2563eb 不变。全部元素 id、按钮绑定、state、postMessage、十三处补丁、存档写路径、文案内容一字不动(探针逐个对账 v1.0.62 的 107 个 id 与 54 个绑定全保留)。离线验:新增 tools/test-v1063.cjs(先在 v1.0.62 上跑红 19 项);无头 Chromium 截图五页签(桌面+窄屏)逐页目检无逐字竖排/堆叠/溢出;test-bundle-patch/test-speed 钉点随版提到 v1.0.63,test-v1062 改指冻结 v1.0.62 成品;全套十九套复跑全过,十三处补丁命中数不变。实机待验:五页签逐页看排版、手机窄屏不溢出、拖动/最小化/隐藏照常。
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
   - "百分百捕获"为实验功能:临时改写 Math.random,会连带影响遇敌等随机判定,不用时请关闭。
@@ -78,7 +79,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.62';
+  var VERSION = '1.0.63';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random, moonMode: '' };
   // 闪率钳:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,钳 1-100
   // (v1.0.46 曾把上限压到 30 防云端号拉满被封;v1.0.58 用户拍板玩单机,放开到 100,警告留在面板文案)
@@ -1646,25 +1647,43 @@ function pctAdvMain(){
   /*__PANELDATA_END__*/
 
   // ---------- 面板 UI ----------
+  // v1.0.63 排版:控件列保底不换行、模式组整行等宽、说明小字成块放行高(用户报挤)
   var css = ''
-  + '#pct{position:fixed;top:12px;right:12px;width:340px;max-height:92vh;overflow:auto;z-index:2147483647;background:#141824;color:#e8ecf4;border:1px solid #2e3850;border-radius:12px;font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5)}'
+  + '#pct{position:fixed;top:12px;right:12px;width:356px;max-width:calc(100vw - 16px);max-height:92vh;overflow:auto;z-index:2147483647;background:#141824;color:#e8ecf4;border:1px solid #2e3850;border-radius:14px;font:13px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 10px 36px rgba(0,0,0,.55)}'
   + '#pctTab{position:fixed;right:0;top:110px;z-index:2147483647;background:#1b2436;color:#e8eefc;border:1px solid #31405e;border-right:none;border-radius:8px 0 0 8px;padding:12px 7px;font:12px/1.4 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;writing-mode:vertical-rl;letter-spacing:3px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none}'
-  + '#pct *{box-sizing:border-box}#pct .hd{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #2e3850;touch-action:none}'
+  + '#pct *{box-sizing:border-box}#pct .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #2e3850;touch-action:none}'
   + '#pctGhost{position:fixed;top:0;right:0;width:38px;height:38px;z-index:2147483647;background:rgba(255,255,255,.03);cursor:pointer}'
-  + '#pct .hd b{font-size:13px;letter-spacing:.5px}#pct .hd small{display:block;color:#8fa0bd;font-weight:400}'
-  + '#pct .run{color:#4ade80;font-size:11px}#pct button{background:#232c42;color:#e8ecf4;border:1px solid #3a4767;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px}'
+  + '#pct .hd>div:first-child{flex:1 1 auto;min-width:0}#pct .hd>div:last-child{display:flex;align-items:center;gap:6px;flex:none}'
+  + '#pct .hd b{font-size:14px;letter-spacing:.5px}#pct .hd small{display:block;color:#8fa0bd;font-weight:400;font-size:11px;line-height:1.6;margin-top:2px}'
+  + '#pct .run{color:#4ade80;font-size:11px;white-space:nowrap}#pct button{background:#232c42;color:#e8ecf4;border:1px solid #3a4767;border-radius:8px;padding:6px 11px;cursor:pointer;font-size:12px;line-height:1.25;white-space:nowrap}'
   + '#pct button:hover{background:#2d3854}#pct button.pri{background:#2563eb;border-color:#2563eb;color:#fff}'
-  + '#pct .tabs{display:flex;gap:4px;padding:8px 10px 0}#pct .tabs button{flex:1}#pct .tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}#pct button.on{background:#2563eb;color:#fff;border-color:#2563eb}'
-  + '#pct .pg{display:none;padding:10px 12px}#pct .pg.on{display:block}'
-  + '#pct .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #232b40}'
-  + '#pct input[type=number],#pct input[type=text]{background:#0d1119;color:#e8ecf4;border:1px solid #3a4767;border-radius:6px;padding:5px 7px;width:110px}'
-  + '#pct input[type=text]{width:100%}#pct .log{background:#0d1119;border:1px solid #232b40;border-radius:8px;padding:8px;height:92px;overflow:auto;font-size:11px;white-space:pre-wrap;margin-top:8px}'
-  + '#pct .ft{padding:8px 12px;color:#8fa0bd;font-size:11px;border-top:1px solid #2e3850;display:flex;justify-content:space-between}'
-  + '#pct .sw{position:relative;display:inline-block;vertical-align:middle;width:38px;height:20px;flex:none}#pct .sw input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer}'
-  + '#pct .sw i{position:absolute;inset:0;background:#3a4767;border-radius:20px;pointer-events:none}#pct .sw i:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;background:#fff;border-radius:50%;transition:.15s}'
+  + '#pct .tabs{display:flex;gap:6px;padding:10px 12px 2px}#pct .tabs button{flex:1;padding:7px 0}#pct .tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}#pct button.on{background:#2563eb;color:#fff;border-color:#2563eb}'
+  + '#pct .pg{display:none;padding:6px 14px 12px}#pct .pg.on{display:block}'
+  + '#pct .row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px 12px;padding:11px 0;border-bottom:1px dashed #232b40}'
+  + '#pct .row>span:first-child{flex:1 1 190px;min-width:0;font-weight:600;line-height:1.45}'
+  + '#pct .row>*:last-child:not(:first-child){flex:none;margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:nowrap}'
+  + '#pct .row>.grp:last-child{flex:1 1 100%;margin-left:0;flex-wrap:wrap;gap:6px}'
+  + '#pct .grp button{flex:1 1 0;min-width:50px;padding:7px 4px;text-align:center}'
+  + '#pct .row small{display:block;margin-top:3px;font-size:11px;font-weight:400;line-height:1.65}'
+  + '#pct #itemList .row,#pct #gemList .row{padding:7px 0;align-items:center}'
+  + '#pct #itemList .row>span:first-child,#pct #gemList .row>span:first-child{font-weight:400;flex:1 1 auto}'
+  + '#pct #itemList small,#pct #gemList small{display:inline;margin:0;font-size:10.5px}'
+  + '#pct #gemList .mini{min-width:46px;padding:5px 0;text-align:center}'
+  + '#pct #hookStat{display:block;margin-top:5px;padding:7px 9px;background:#0d1119;border:1px solid #232b40;border-radius:8px;font-size:10.5px;line-height:1.7;word-break:break-all}'
+  + '#pct input[type=number],#pct input[type=text]{background:#0d1119;color:#e8ecf4;border:1px solid #3a4767;border-radius:7px;padding:6px 8px;width:110px;font-size:12.5px}'
+  + '#pct input[type=number]{width:80px!important;text-align:right}'
+  + '#pct input[type=text]{width:100%}#pct select{background:#0d1119!important;color:#e8eefc!important;border:1px solid #3a4767!important;border-radius:7px;padding:6px 6px!important;font-size:12px;max-width:100%}'
+  + '#pct p{line-height:1.7}'
+  + '#pct pre{line-height:1.6!important;padding:8px 9px!important}'
+  + '#pct .log{background:#0d1119;border:1px solid #232b40;border-radius:9px;padding:9px 10px;height:108px;overflow:auto;font-size:11.5px;line-height:1.7;white-space:pre-wrap;margin-top:4px}'
+  + '#pct .ft{padding:10px 14px;color:#8fa0bd;font-size:11px;border-top:1px solid #2e3850;display:flex;justify-content:space-between}'
+  + '#pct .sw{position:relative;display:inline-block;vertical-align:middle;width:40px;height:22px;flex:none}#pct .sw input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer}'
+  + '#pct .sw i{position:absolute;inset:0;background:#3a4767;border-radius:22px;pointer-events:none}#pct .sw i:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:.15s}'
   + '#pct .sw input:checked + i{background:#22c55e}#pct .sw input:checked + i:after{left:21px}'
-  + '#pct table{width:100%;border-collapse:collapse;font-size:11px}#pct td,#pct th{border-bottom:1px solid #232b40;padding:3px 4px;text-align:left;word-break:break-all}'
-  + '#pct .mini{padding:2px 6px;font-size:11px}';
+  + '#pct table{width:100%;border-collapse:collapse;font-size:11px}#pct td,#pct th{border-bottom:1px solid #232b40;padding:5px 4px;text-align:left;word-break:break-all}'
+  + '#pct .mini{padding:3px 7px;font-size:11px}'
+  + '@media (max-width:480px){#pct{top:8px;right:8px}}';
+
 
   function boot(){
   var itemRows = KNOWN_ITEMS.map(function(x){
@@ -1685,13 +1704,13 @@ function pctAdvMain(){
   +   '<div class="row"><span>无敌(战斗不受伤害)<br><small style="color:#8fa0bd">加载前补丁掐住全游戏唯一的伤害结算点:自己的宝可梦受到的伤害直接归零(状态行看「无敌补丁:已打上」)。含免疫麻痹/烧伤/中毒等异常状态(麻痹/烧伤/中毒/睡眠/冰冻/混乱都挂不上,状态行看「状态免疫补丁:已打上」;已挂上的毒/烧伤害本来就走伤害结算点、同样归零)。不改存档、不钉血池——没有 hpMult、没有几十万血,交换不用清理。团战/世界Boss 是另一套引擎+服务器记账,不在此覆盖内</small></span><label class="sw"><input type="checkbox" id="tgHp"><i></i></label></div>'
   +   '<div class="row"><span>百分百捕获<br><small style="color:#8fa0bd" id="hookStat">页面钩子:检测中…</small><br><small style="color:#8fa0bd">已按游戏源码定位扔球判定:只砸扔球的4次摇晃判定,不碰伤害/遇敌;开启时可能略卡,建议×1速度;另有金果增益×1.5常驻兜底</small></span><label class="sw"><input type="checkbox" id="tgCap"><i></i></label></div>'
   +   '<div class="row"><span>闪率提升(可调)<br><small style="color:#8fa0bd">按右边百分比概率出闪(新版游戏野外异色改由固定种子决定,已改钩游戏的种子函数 Game.fixedRoll 按百分比判闪;物种/等级不受影响)。可设 1-100%(v1.0.58 起取消 v1.0.46 的 30% 硬顶)。<b>拉满 100% 只适合单机/游客档</b>:已有朋友在新号拉满刚玩就被封——满闪+新号统计上不可能,云端在线号拉满必封;异色记录还会进世界墙给其他玩家看。寄养屋的蛋有独立闪率,在资源页「蛋闪率」单独设</small></span><span><input type="number" id="amtShiny" value="10" min="1" max="100" style="width:56px">% <label class="sw"><input type="checkbox" id="tgShiny"><i></i></label></span></div>'
-  +   '<div class="row"><span>战斗加速 ×10 / ×20 / ×50 / ×100(只改播放速度)<br><small style="color:#8fa0bd">只掐战斗动画的播放速度:加载前补丁把战斗模块唯一的 ie()=Adventure.speed() 改成「开着就按这里的倍率、关着走游戏原速」(状态行看「战斗加速补丁:已打上」)。倍率只存在便签设置里,存档里的速度值不动、还是游戏自己的 ×1/×3,云端看不到。只在单人野外战斗用;团战/传奇区/精英/世界Boss 是服务器计时的场合,务必先切回 ×1——高倍率在那种场合更扎眼。v1.0.61 起游戏自带的步进限速(约 9.6 步/秒)与捕获序列速度钳(最高 4 倍)一并按这里的倍率放开,×20 才是真 ×20。×50/×100 时动画基本跳过、只剩结果,先拿普通野外战斗试。点后立即生效(下一段动画起),默认 ×1(关)</small></span><span><button id="btnSpeed1">×1</button> <button id="btnSpeed10">×10</button> <button id="btnSpeed20">×20</button> <button id="btnSpeed50">×50</button> <button id="btnSpeed100">×100</button></span></div>'
-  +   '<div class="row"><span>时段强制(白天 / 夜晚)<br><small style="color:#8fa0bd">有些物种、神兽只在夜晚(或白天)的遇敌表里。加载前补丁掐住游戏唯一的时段判定(状态行看「时段补丁:已打上」):强制后遇敌立即按所选时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上。判定只读本地时钟、不写存档,强制值只存便签设置;天气另有下一行开关;洞窟/室内场景游戏按室内处理、与时段无关。默认跟随系统</small></span><span><button id="btnPhaseAuto">跟随系统</button> <button id="btnPhaseDay">强制白天</button> <button id="btnPhaseNight">强制夜晚</button></span></div>'
-  +   '<div class="row"><span>天气强制(全 10 种 + 晴天)<br><small style="color:#8fa0bd">天气是纯客户端的确定性生成(地点气候表 × 每小时时段槽哈希),不是服务器下发。加载前补丁掐住当前天气的唯一出口 WEATHER.current(遇敌条件、属性倍率、天气伤害全走它;状态行看「天气补丁:已打上」):枚举以游戏源码 CONFIG.WEATHER.TYPES 为准共 10 种,外加无天气的晴天;雨系代码里只有小雨(rain)与暴雨(storm)两档,没有独立的「大雨」,不编造。强制只改当前天气,未来时段的预报仍按系统生成;地点自带写死天气与室内无天气排在强制之前(与游戏自带覆盖同优先级)。不写存档,默认跟随系统</small></span><span><button id="btnWxAuto">跟随系统</button> <button id="btnWxClear">晴天</button> <button id="btnWxSun">大晴天</button> <button id="btnWxRain">小雨</button> <button id="btnWxStorm">暴雨</button> <button id="btnWxSnow">雪天</button> <button id="btnWxBlizzard">暴风雪</button> <button id="btnWxSand">沙暴</button> <button id="btnWxAsh">火山灰</button> <button id="btnWxFog">雾</button> <button id="btnWxBreeze">微风</button> <button id="btnWxGale">大风</button></span></div>'
-  +   '<div class="row"><span>季节强制(仅合众地区)<br><small style="color:#8fa0bd">游戏有季节系统但只在合众(Unova)地区启用:按日期每 3 天轮一季,季节键会进遇敌条件、并决定四季鹿/萌芽鹿的季节形态。加载前补丁掐住 DAYTIME.season()(状态行看「季节补丁:已打上」);其他地区游戏本身不读季节,强制无效果;季节结束日的显示仍按系统周期。不写存档,默认跟随系统</small></span><span><button id="btnSnAuto">跟随系统</button> <button id="btnSnSpring">春</button> <button id="btnSnSummer">夏</button> <button id="btnSnAutumn">秋</button> <button id="btnSnWinter">冬</button></span></div>'
-  +   '<div class="row"><span>月相强制(满月岛 / 新月岛)<br><small style="color:#8fa0bd">克雷色利亚的满月岛、达克莱伊的新月岛按月相开门:月相是纯客户端的日期推算(巴黎日期天数对 8 取模,第 0/1 天满月、4/5 天新月,8 天一轮),不是服务器下发。加载前补丁掐住游戏唯一的月相函数(专区开门判定与月相文案都走它;状态行看「月相补丁:已打上」):强制满月可立刻进满月岛,强制新月进新月岛,上弦/下弦是周期中间相位。专区其他开启条件照旧(克雷色利亚要神奥联盟打完,达克莱伊要先有克雷色利亚)。不写存档,默认跟随系统</small></span><span><button id="btnMoonAuto">跟随系统</button> <button id="btnMoonFull">满月</button> <button id="btnMoonNew">新月</button> <button id="btnMoonWax">上弦</button> <button id="btnMoonWane">下弦</button></span></div>'
+  +   '<div class="row"><span>战斗加速 ×10 / ×20 / ×50 / ×100(只改播放速度)<br><small style="color:#8fa0bd">只掐战斗动画的播放速度:加载前补丁把战斗模块唯一的 ie()=Adventure.speed() 改成「开着就按这里的倍率、关着走游戏原速」(状态行看「战斗加速补丁:已打上」)。倍率只存在便签设置里,存档里的速度值不动、还是游戏自己的 ×1/×3,云端看不到。只在单人野外战斗用;团战/传奇区/精英/世界Boss 是服务器计时的场合,务必先切回 ×1——高倍率在那种场合更扎眼。v1.0.61 起游戏自带的步进限速(约 9.6 步/秒)与捕获序列速度钳(最高 4 倍)一并按这里的倍率放开,×20 才是真 ×20。×50/×100 时动画基本跳过、只剩结果,先拿普通野外战斗试。点后立即生效(下一段动画起),默认 ×1(关)</small></span><span class="grp"><button id="btnSpeed1">×1</button> <button id="btnSpeed10">×10</button> <button id="btnSpeed20">×20</button> <button id="btnSpeed50">×50</button> <button id="btnSpeed100">×100</button></span></div>'
+  +   '<div class="row"><span>时段强制(白天 / 夜晚)<br><small style="color:#8fa0bd">有些物种、神兽只在夜晚(或白天)的遇敌表里。加载前补丁掐住游戏唯一的时段判定(状态行看「时段补丁:已打上」):强制后遇敌立即按所选时段出表,界面顶部时段名/图标走游戏自己的 30 秒轮询、最迟 30 秒跟上。判定只读本地时钟、不写存档,强制值只存便签设置;天气另有下一行开关;洞窟/室内场景游戏按室内处理、与时段无关。默认跟随系统</small></span><span class="grp"><button id="btnPhaseAuto">跟随系统</button> <button id="btnPhaseDay">强制白天</button> <button id="btnPhaseNight">强制夜晚</button></span></div>'
+  +   '<div class="row"><span>天气强制(全 10 种 + 晴天)<br><small style="color:#8fa0bd">天气是纯客户端的确定性生成(地点气候表 × 每小时时段槽哈希),不是服务器下发。加载前补丁掐住当前天气的唯一出口 WEATHER.current(遇敌条件、属性倍率、天气伤害全走它;状态行看「天气补丁:已打上」):枚举以游戏源码 CONFIG.WEATHER.TYPES 为准共 10 种,外加无天气的晴天;雨系代码里只有小雨(rain)与暴雨(storm)两档,没有独立的「大雨」,不编造。强制只改当前天气,未来时段的预报仍按系统生成;地点自带写死天气与室内无天气排在强制之前(与游戏自带覆盖同优先级)。不写存档,默认跟随系统</small></span><span class="grp"><button id="btnWxAuto">跟随系统</button> <button id="btnWxClear">晴天</button> <button id="btnWxSun">大晴天</button> <button id="btnWxRain">小雨</button> <button id="btnWxStorm">暴雨</button> <button id="btnWxSnow">雪天</button> <button id="btnWxBlizzard">暴风雪</button> <button id="btnWxSand">沙暴</button> <button id="btnWxAsh">火山灰</button> <button id="btnWxFog">雾</button> <button id="btnWxBreeze">微风</button> <button id="btnWxGale">大风</button></span></div>'
+  +   '<div class="row"><span>季节强制(仅合众地区)<br><small style="color:#8fa0bd">游戏有季节系统但只在合众(Unova)地区启用:按日期每 3 天轮一季,季节键会进遇敌条件、并决定四季鹿/萌芽鹿的季节形态。加载前补丁掐住 DAYTIME.season()(状态行看「季节补丁:已打上」);其他地区游戏本身不读季节,强制无效果;季节结束日的显示仍按系统周期。不写存档,默认跟随系统</small></span><span class="grp"><button id="btnSnAuto">跟随系统</button> <button id="btnSnSpring">春</button> <button id="btnSnSummer">夏</button> <button id="btnSnAutumn">秋</button> <button id="btnSnWinter">冬</button></span></div>'
+  +   '<div class="row"><span>月相强制(满月岛 / 新月岛)<br><small style="color:#8fa0bd">克雷色利亚的满月岛、达克莱伊的新月岛按月相开门:月相是纯客户端的日期推算(巴黎日期天数对 8 取模,第 0/1 天满月、4/5 天新月,8 天一轮),不是服务器下发。加载前补丁掐住游戏唯一的月相函数(专区开门判定与月相文案都走它;状态行看「月相补丁:已打上」):强制满月可立刻进满月岛,强制新月进新月岛,上弦/下弦是周期中间相位。专区其他开启条件照旧(克雷色利亚要神奥联盟打完,达克莱伊要先有克雷色利亚)。不写存档,默认跟随系统</small></span><span class="grp"><button id="btnMoonAuto">跟随系统</button> <button id="btnMoonFull">满月</button> <button id="btnMoonNew">新月</button> <button id="btnMoonWax">上弦</button> <button id="btnMoonWane">下弦</button></span></div>'
   +   '<div class="row"><span>指定遇怪(下一只野外)<br><small style="color:#8fa0bd">填图鉴编号点「指定下一只」:加载前补丁掐住普通野外遇敌唯一的池抽点(状态行看「指定遇怪补丁:已打上」),下一场普通野外遇敌就出这只,等级沿用池里抽到的等级。一次性:生效后自动解除,面板日志会报一行。漫游神兽/活动/传说专区/异象/剧情战不走这个池,不会被消费,指定保持待命。池外物种也能指定(游戏自己的幻兽/漫游也有本地点出池外种的合法记录);编号必须是图鉴里有的(1-721),不存在的编号游戏会出错,面板会拦。捕获记录与自然捕获同构;异色捕获会进云端世界墙广播,指定+闪率同开时注意</small></span><span><input type="number" id="amtForceId" min="1" max="721" placeholder="编号" style="width:64px"> <button id="btnForceWild">指定下一只</button> <button id="btnForceCancel">取消</button></span></div>'
-  +   '<div class="row"><span>战斗经验倍率 + 直升100<br><small style="color:#8fa0bd">经验倍率走游戏自己的升级流——加载前补丁掐住主战斗引擎唯一的 gainXp 发放点(野外/训练师/道馆/联盟,状态行看「经验补丁:已打上」),把每场实发经验乘上倍率,升级/进化/章节上限都由游戏原生流程走,不直接改等级字段,存档不留非法值。倍率只存便签设置,点后立即生效,默认关(×1)。地下通道结算、吃糖、团战(服务器记账)不在此覆盖内。行末「直升100」(v1.0.47 应用户要求恢复 v1.0.45 的老按钮):一次性快速通道,只升出战队伍(team 名单内)、写回存档立即刷新,电脑里和其他地区的不动;与倍率互不影响,点了不改变倍率设置</small></span><span><button id="btnXp1">关</button> <button id="btnXp8">×8</button> <button id="btnXp10">×10</button> <button id="btnXp20">×20</button> <button id="btnLv">直升100</button></span></div>'
+  +   '<div class="row"><span>战斗经验倍率 + 直升100<br><small style="color:#8fa0bd">经验倍率走游戏自己的升级流——加载前补丁掐住主战斗引擎唯一的 gainXp 发放点(野外/训练师/道馆/联盟,状态行看「经验补丁:已打上」),把每场实发经验乘上倍率,升级/进化/章节上限都由游戏原生流程走,不直接改等级字段,存档不留非法值。倍率只存便签设置,点后立即生效,默认关(×1)。地下通道结算、吃糖、团战(服务器记账)不在此覆盖内。行末「直升100」(v1.0.47 应用户要求恢复 v1.0.45 的老按钮):一次性快速通道,只升出战队伍(team 名单内)、写回存档立即刷新,电脑里和其他地区的不动;与倍率互不影响,点了不改变倍率设置</small></span><span class="grp"><button id="btnXp1">关</button> <button id="btnXp8">×8</button> <button id="btnXp10">×10</button> <button id="btnXp20">×20</button> <button id="btnLv">直升100</button></span></div>'
   +   '<div class="row"><span>交换前清理血量<br><small style="color:#8fa0bd">一键关掉无限生命并清掉被钉过的 hpMult/hp,刷新后血量恢复正常满血,拿去交换/挂单看不出改过。必须在你玩的那个标签里点、且只留一个游戏标签(别的标签里无限生命开着会把全队重新钉上)。想恢复无限生命:重新打开上面开关并刷新一次</small></span><button id="btnCleanHp">执行清理</button></div>'
   + '</div>'
 
@@ -1709,7 +1728,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>属性宝石(全 72 种)<br><small style="color:#8fa0bd">宝石不在背包 items 里,存在存档 under.gems,游戏无硬上限(升阶/合成按颗消费);数量按上面「添加数量(物品)」,点每行阶按钮给单个种类加,单种超 9999 会先弹确认</small></span><button id="btnGemAll">全部一键添加</button></div>'
   +   '<div id="gemList">'+gemRows+'</div>'
   +   '<div class="row"><span>至尊宝石(9 种)<br><small style="color:#8fa0bd">至尊超级(超梦/拉帝欧斯/原始盖欧卡等 8 只)升阶专用,原名蛋白石;游戏里只有超能力/格斗/龙/飞行/水/地面/火/岩石/妖精 9 种属性存在,其他属性没有至尊阶。数量按上面「添加数量(物品)」,单种超 9999 会先弹确认</small></span><button id="btnGemSupreme">一键至尊宝石</button></div>'
-  +   '<div class="row"><span>超级石盒(42 种)<br><small style="color:#8fa0bd">一键把 42 种超级石补齐:缺的补 1 颗,已有的(含已用掉的)不动——游戏载入时会把每种多余的石子削回 1 颗,刷数量没用。普通超级石只能用于普通宝可梦,异色超级石只能用于异色宝可梦。<b>单机向</b>:云端号别点,石子来源服务器可审计</small></span><span><button id="btnMegaStone">一键超级石(42 颗普通)</button> <button id="btnMegaStoneShiny">一键异色超级石(42 颗)</button></span></div>'
+  +   '<div class="row"><span>超级石盒(42 种)<br><small style="color:#8fa0bd">一键把 42 种超级石补齐:缺的补 1 颗,已有的(含已用掉的)不动——游戏载入时会把每种多余的石子削回 1 颗,刷数量没用。普通超级石只能用于普通宝可梦,异色超级石只能用于异色宝可梦。<b>单机向</b>:云端号别点,石子来源服务器可审计</small></span><span class="grp"><button id="btnMegaStone">一键超级石(42 颗普通)</button> <button id="btnMegaStoneShiny">一键异色超级石(42 颗)</button></span></div>'
   + '</div>'
 
   + '<div class="pg" id="pg-dex">'
@@ -1746,7 +1765,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>自动补级到 100(吃自己的糖)<br><small style="color:#8fa0bd">开着才补:没满级的先吃经验糖升到 100 再升阶;关着未满级直接跳过。这是吃你背包里的糖正规升级,和战斗页的经验倍率是两条路(那个是改战斗实发经验)</small></span><label class="sw"><input type="checkbox" id="advAutoLevel"><i></i></label></div>'
   +   '<div class="row"><span>补级用糖</span><select id="advCandy" style="background:#0d1119;color:#e8eefc;border:1px solid #232b40;border-radius:6px;padding:2px 4px"><option value="auto">自动选糖(90级+优先神奇糖果)</option><option value="rare-candy">只用神奇糖果</option><option value="exp-candy-big">只用特大经验糖</option><option value="exp-candy-xl">只用大经验糖</option><option value="exp-candy-m">只用中经验糖</option><option value="exp-candy-s">只用小经验糖</option></select></div>'
   +   '<div class="row"><span>连续升到最高阶<br><small style="color:#8fa0bd">升完一阶接着升(配合自动补级会自己吃糖回到 100 再升),直到满 5 阶或宝石不够</small></span><label class="sw"><input type="checkbox" id="advContinuous"><i></i></label></div>'
-  +   '<div class="row"><span>升阶</span><span><button id="btnRankPrev">预览</button> <button class="pri" id="btnRankRun">开始升阶</button> <button id="btnAdvStop1">停止</button></span></div>'
+  +   '<div class="row"><span>升阶</span><span class="grp"><button id="btnRankPrev">预览</button> <button class="pri" id="btnRankRun">开始升阶</button> <button id="btnAdvStop1">停止</button></span></div>'
   +   '<p style="color:#8fa0bd;font-size:11px;margin:8px 0 6px">—— 刷口味 —— 喂口味方块养「口味点数」(每颗 +1 点,满 25 点),属性按百分比加成:第 1 点约 +1.3%、越往后加得越少、25 点封顶 +20%,乘完再取整显示——低等级的精灵单颗涨不到 1 点,数字要多喂几颗才动,不是没生效。喂一种口味会衰减另一种已养成的口味(加成总额有上限),下降项那项固定 −20%。顺带定性格。下降口味正好撞上要刷的那项时喂不进去,会用彩虹方块重抽下降项。</p>'
   +   '<div class="row"><span>口味范围</span><select id="advTasteScope" style="background:#0d1119;color:#e8eefc;border:1px solid #232b40;border-radius:6px;padding:2px 4px"><option value="team">当前队伍</option><option value="all">全部精灵</option></select></div>'
   +   '<div class="row"><span>刷哪种口味</span><select id="advTasteStat" style="background:#0d1119;color:#e8eefc;border:1px solid #232b40;border-radius:6px;padding:2px 4px"><option value="atk">攻击(辣)</option><option value="def">防御(酸)</option><option value="spa">特攻(干)</option><option value="spd">特防(苦)</option><option value="spe">速度(甜)</option></select></div>'
@@ -1755,7 +1774,7 @@ function pctAdvMain(){
   +   '<div class="row"><span>自动解锁口味<br><small style="color:#8fa0bd">还没定口味的精灵先用 1 颗彩虹方块解锁(合众商店 150 一颗)</small></span><label class="sw"><input type="checkbox" id="advUnlock" checked><i></i></label></div>'
   +   '<div class="row"><span>达到目标性格就停</span><label class="sw"><input type="checkbox" id="advHitStop" checked><i></i></label></div>'
   +   '<div class="row"><span>下降项重抽上限(彩虹方块)<br><small style="color:#8fa0bd">每重抽 1 次耗 1 颗彩虹方块,实际次数受库存限制;游戏本身无硬上限</small></span><span><input type="number" id="advReroll" value="3" min="0" max="9" style="width:56px"> 次</span></div>'
-  +   '<div class="row"><span>刷口味</span><span><button class="pri" id="btnTasteRun">开始刷口味</button> <button id="btnAdvStop2">停止</button></span></div>'
+  +   '<div class="row"><span>刷口味</span><span class="grp"><button class="pri" id="btnTasteRun">开始刷口味</button> <button id="btnAdvStop2">停止</button></span></div>'
   +   '<p style="color:#8fa0bd;font-size:11px">说明:进阶功能不强制离线,云同步照常;升阶/口味的结果会跟着游戏自己的存档走。在线交易/团战拿改过的号用的风险,和其它功能一样自己把握。任务跑起来后日志在下方实时滚动,同一时间只能跑一个。</p>'
   + '</div>'
 
