@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeCatch 便签
 // @namespace    muse.pokecatch.trainer
-// @version      1.0.59
+// @version      1.0.60
 // @updateURL    https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @downloadURL  https://raw.githubusercontent.com/TAC650/bianqian/main/pokecatch-trainer.user.js
 // @description  PokeCatch (pokecatch-online.app) 局内便签面板:战斗/资源/图鉴/设置四页小工具
@@ -47,6 +47,9 @@
 
   v1.0.59(2026-12-15,用户指出卡洛斯图鉴遗漏):游戏 v0.6.0 新增第六地区卡洛斯后,便签多处仍写死 1-649,本版全部扩到卡洛斯段。查 bundle 定案:POKEDEX 共 721 种、id 1-721 连续(650 哈力栗…721 波尔凯尼恩),STORY.REGIONS 里 kalos 的 dex=[650,721](卡洛斯 72 种);EVOLUTIONS 字面表反推 354 条,与内嵌表(319 条)逐条对账差的恰好是 35 条卡洛斯链(含 700←133 仙子伊布),无旧值冲突;形态 id 仍为 base×100+序号,规则未变。改动:REGIONS 加 [650,721,'kalos']、REGION_CN 加卡洛斯(regionOf/地区图鉴完成判定/解锁 regs 标记自动跟随);内嵌进化链补 35 条(319→354,页面 PC.EVOLUTIONS 现取优先机制不变);指定遇怪校验与输入框上限 649→721、文案 1-721;一键解锁全部地区改 actUnlockDex(721)、文案 1-721;图鉴诊断取样加 650/721、两处分段表加卡洛斯段;改回实际日志分母 649→721。连带修正:体检「图鉴虚增」此前因内嵌链缺卡洛斯,对卡洛斯异色的链登记误报虚增,补链后自动修正。十三处补丁一律未动。离线验:新增 tools/test-v1059.cjs(先在 v1.0.58 上跑红 17 项,含体检误报实证)——bundle 对账(721 条/dex 段/354 链)、写死点退役、regionOf 卡洛斯段、内嵌链与 bundle 反推逐条一致、卡洛斯异色链回填、卡洛斯集齐判完成、体检不误报;test-bundle-patch/test-speed 成品钉点随版提到 v1.0.59、编号校验旧断言按新规格改 721(断言过期非回归),test-v1058 改指冻结的 v1.0.58 成品;全套十五套复跑全过,十三处补丁命中数不变。实机待验:指定遇怪填 650 看下一场出哈力栗、一键全图鉴后图鉴页卡洛斯段齐、改回实际日志分母 721。
 
+
+  v1.0.60(2026-12-15,用户报游客模式战斗加速好像没用,截图定案):十三处补丁全「已打上」、版本无误,但战斗加速 ×1/×10/×20 三按钮没有任何选中态样式(setSpeedMult 只改 state+打日志,按钮外观不变),截图上看不出当前哪一档,用户无从确认开没开——标签与状态对不上的老毛病。盘点六组多选一模式按钮(战斗加速/经验倍率/时段/天气/季节/月相)全部缺选中态,本版统一补:CSS 加 #pct button.on(配色逐字沿用页签 .on 的 #2563eb,不引入新色板,规则排在 button:hover 之后防悬停盖掉),新增 MODE_BTNS 表(六组按钮 id↔档位值与既有 setter 绑定逐字对齐)+ markModeBtns() 按 state 当前值给每组恰一个按钮加 .on;六个 setter 切换后各调一次,__pctToggles 恢复段之后无条件调一次(无存量设置时默认档 ×1/关/跟随系统也亮)。只改显示层:state 语义、postMessage、十三处补丁、存档写路径一律不动。离线验:新增 tools/test-v1060.cjs(先在 v1.0.59 上跑红 13 项)——六组映射与面板按钮 id 对账、假 DOM 行为(默认档亮/切换跟随/每组恰一个 .on/切回复位)、六 setter 均调 markModeBtns 且保留 saveToggles/sendRandomState、恢复后有调用;test-bundle-patch/test-speed 成品钉点随版提到 v1.0.60;全套十六套复跑全过,十三处补丁命中数不变。实机待验:点战斗加速 ×10 看按钮变蓝、刷新页面高亮仍在 ×10、时段/天气等其余五组同理。
+
   说明(重要):
   - 本脚本只改你自己电脑浏览器里的本地存档(localStorage / IndexedDB),不联网、不上传。
   - "百分百捕获"为实验功能:临时改写 Math.random,会连带影响遇敌等随机判定,不用时请关闭。
@@ -72,7 +75,7 @@
   ];
   var ITEM_IDS = KNOWN_ITEMS.map(function(x){return x[0];});
 
-  var VERSION = '1.0.59';
+  var VERSION = '1.0.60';
   var state = { sources: [], flat: [], toggles: { hp:false, stamina:false, capture:false, shiny:false, hatch:false, eggShiny:false, inv:false }, shinyPct: 10, hatchMin: 5, eggPct: 30, wxMode: '', seasonMode: '', phaseMode: '', speedMult: 0, xpMult: 0, origRandom: Math.random, moonMode: '' };
   // 闪率钳:野外/蛋闪率任何入口(输入框、__pctToggles 恢复、落盘读取)都过这道钳,钳 1-100
   // (v1.0.46 曾把上限压到 30 防云端号拉满被封;v1.0.58 用户拍板玩单机,放开到 100,警告留在面板文案)
@@ -1645,7 +1648,7 @@ function pctAdvMain(){
   + '#pct .hd b{font-size:13px;letter-spacing:.5px}#pct .hd small{display:block;color:#8fa0bd;font-weight:400}'
   + '#pct .run{color:#4ade80;font-size:11px}#pct button{background:#232c42;color:#e8ecf4;border:1px solid #3a4767;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px}'
   + '#pct button:hover{background:#2d3854}#pct button.pri{background:#2563eb;border-color:#2563eb;color:#fff}'
-  + '#pct .tabs{display:flex;gap:4px;padding:8px 10px 0}#pct .tabs button{flex:1}#pct .tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}'
+  + '#pct .tabs{display:flex;gap:4px;padding:8px 10px 0}#pct .tabs button{flex:1}#pct .tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}#pct button.on{background:#2563eb;color:#fff;border-color:#2563eb}'
   + '#pct .pg{display:none;padding:10px 12px}#pct .pg.on{display:block}'
   + '#pct .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #232b40}'
   + '#pct input[type=number],#pct input[type=text]{background:#0d1119;color:#e8ecf4;border:1px solid #3a4767;border-radius:6px;padding:5px 7px;width:110px}'
@@ -1898,10 +1901,31 @@ function pctAdvMain(){
     if (state.toggles.shiny) { updateRandomHook(); log('闪率改为 '+state.shinyPct+'%'); }
     saveToggles();
   });
+  // v1.0.60 模式按钮选中态:六组多选一按钮(战斗加速/经验倍率/时段/天气/季节/月相)此前无选中态,
+  // setter 只改 state+打日志、按钮外观不变——用户 2026-12-15 报游客模式战斗加速好像没用,截图定案
+  // 十三处补丁全「已打上」但看不出加速当前哪一档。markModeBtns 按 state 当前值给每组恰一个按钮加
+  // .on 高亮(配色沿用页签 .on 的 #2563eb),setter 切换后与 __pctToggles 恢复后各调一次。
+  // 只改显示层:state 语义、postMessage、补丁、存档写路径一律不动。
+  var MODE_BTNS = [
+    ['speedMult', [['btnSpeed1', 0], ['btnSpeed10', 10], ['btnSpeed20', 20]]],
+    ['xpMult', [['btnXp1', 0], ['btnXp8', 8], ['btnXp10', 10], ['btnXp20', 20]]],
+    ['phaseMode', [['btnPhaseAuto', ''], ['btnPhaseDay', 'day'], ['btnPhaseNight', 'night']]],
+    ['wxMode', [['btnWxAuto', ''], ['btnWxClear', 'clear'], ['btnWxSun', 'sun'], ['btnWxRain', 'rain'], ['btnWxStorm', 'storm'], ['btnWxSnow', 'snow'], ['btnWxBlizzard', 'blizzard'], ['btnWxSand', 'sand'], ['btnWxAsh', 'ash'], ['btnWxFog', 'fog'], ['btnWxBreeze', 'breeze'], ['btnWxGale', 'gale']]],
+    ['seasonMode', [['btnSnAuto', ''], ['btnSnSpring', 'spring'], ['btnSnSummer', 'summer'], ['btnSnAutumn', 'autumn'], ['btnSnWinter', 'winter']]],
+    ['moonMode', [['btnMoonAuto', ''], ['btnMoonFull', 'full'], ['btnMoonNew', 'new'], ['btnMoonWax', 'wax'], ['btnMoonWane', 'wane']]]
+  ];
+  function markModeBtns(){
+    MODE_BTNS.forEach(function(g){
+      g[1].forEach(function(pair){
+        var b = $(pair[0]); if (!b) return;
+        if (state[g[0]] === pair[1]) b.classList.add('on'); else b.classList.remove('on');
+      });
+    });
+  }
   // v1.0.44 战斗加速:倍率只存在便签设置里(state.speedMult,0=关/10/20),经 postMessage 交给页面钩子;
   // 加载前补丁把战斗模块的 ie() 改成开着按倍率、关着走游戏原速;存档 adv.speed 不动,冒险循环/离线收益不受影响。
   function setSpeedMult(v){
-    state.speedMult = v; saveToggles(); sendRandomState();
+    state.speedMult = v; saveToggles(); sendRandomState(); markModeBtns();
     if (v > 0) log('战斗加速 ×' + v + ' 开:战斗动画按 ×' + v + ' 播放(只改播放速度,存档速度值不动,立即生效);只在单人野外战斗用,团战/传奇区/精英/世界Boss 前先切回 ×1');
     else log('战斗加速关:战斗按游戏原速播放');
   }
@@ -1911,7 +1935,7 @@ function pctAdvMain(){
   // v1.0.46 战斗经验倍率(v1.0.47 起行末并回「直升100」按钮,两者互不影响)。倍率只存便签设置(state.xpMult,0=关/8/10/20),经 postMessage 交给页面钩子;
   // 加载前补丁在主战斗引擎的 gainXp 发放点把实发经验乘上倍率,升级走游戏原生流程,不直接改等级字段。
   function setXpMult(v){
-    state.xpMult = v; saveToggles(); sendRandomState();
+    state.xpMult = v; saveToggles(); sendRandomState(); markModeBtns();
     if (v > 0) log('战斗经验 ×' + v + ' 开:主战斗引擎(野外/训练师/道馆/联盟)每场实发经验 ×' + v + ',升级/进化走游戏原生流程(看状态行「经验补丁:已打上」);地下通道结算、吃糖、团战不在内。点后立即生效');
     else log('战斗经验倍率关:经验按游戏原样发放');
   }
@@ -1922,7 +1946,7 @@ function pctAdvMain(){
   // v1.0.48 时段强制:跟随系统('')/强制白天('day')/强制夜晚('night'),只存便签设置(state.phaseMode),经 postMessage 交给页面钩子;
   // 加载前补丁在 DAYTIME 唯一的时段判定 K() 上让门控优先,未设时游戏原逻辑(游戏自带覆盖/剧情强制白天/本地时钟)逐字不变;不写存档,天气(下雨)不动。
   function setPhaseMode(v){
-    state.phaseMode = v; saveToggles(); sendRandomState();
+    state.phaseMode = v; saveToggles(); sendRandomState(); markModeBtns();
     if (v === 'night') log('时段强制夜晚:遇敌按夜晚表出(夜晚限定物种/神兽可遇),界面时段图标最迟 30 秒跟上;切回「跟随系统」恢复本地时钟');
     else if (v === 'day') log('时段强制白天:遇敌按白天表出;切回「跟随系统」恢复本地时钟');
     else log('时段跟随系统:按本地时钟与游戏自己的时段逻辑走');
@@ -1932,18 +1956,18 @@ function pctAdvMain(){
   $('btnPhaseNight').addEventListener('click', function(){ setPhaseMode('night'); });
   // v1.0.48 天气/季节强制:与时段同款门控(window.__pctWx / window.__pctSeason),只存便签设置,不写存档。
   function setWxMode(v){
-    state.wxMode = v; saveToggles(); sendRandomState();
+    state.wxMode = v; saveToggles(); sendRandomState(); markModeBtns();
     log(v ? '天气强制:' + v + '(当前天气立即按所选出,遇敌/伤害倍率跟随;未来预报仍按系统生成)' : '天气跟随系统:按地点气候与时段的系统生成走');
   }
   [['btnWxAuto', ''], ['btnWxClear', 'clear'], ['btnWxSun', 'sun'], ['btnWxRain', 'rain'], ['btnWxStorm', 'storm'], ['btnWxSnow', 'snow'], ['btnWxBlizzard', 'blizzard'], ['btnWxSand', 'sand'], ['btnWxAsh', 'ash'], ['btnWxFog', 'fog'], ['btnWxBreeze', 'breeze'], ['btnWxGale', 'gale']].forEach(function(pair){ $(pair[0]).addEventListener('click', function(){ setWxMode(pair[1]); }); });
   function setSeasonMode(v){
-    state.seasonMode = v; saveToggles(); sendRandomState();
+    state.seasonMode = v; saveToggles(); sendRandomState(); markModeBtns();
     log(v ? '季节强制:' + v + '(仅合众地区生效)' : '季节跟随系统:按日期每 3 天轮换');
   }
   [['btnSnAuto', ''], ['btnSnSpring', 'spring'], ['btnSnSummer', 'summer'], ['btnSnAutumn', 'autumn'], ['btnSnWinter', 'winter']].forEach(function(pair){ $(pair[0]).addEventListener('click', function(){ setSeasonMode(pair[1]); }); });
   // v1.0.50 月相强制:与季节同款门控(window.__pctMoon),只存便签设置,不写存档。
   function setMoonMode(v){
-    state.moonMode = v; saveToggles(); sendRandomState();
+    state.moonMode = v; saveToggles(); sendRandomState(); markModeBtns();
     log(v ? '月相强制:' + v + '(满月岛/新月岛按所选月相开门;专区其他开启条件照旧)' : '月相跟随系统:按日期 8 天一轮(满月 2 天/新月 2 天)');
   }
   [['btnMoonAuto', ''], ['btnMoonFull', 'full'], ['btnMoonNew', 'new'], ['btnMoonWax', 'wax'], ['btnMoonWane', 'wane']].forEach(function(pair){ $(pair[0]).addEventListener('click', function(){ setMoonMode(pair[1]); }); });
@@ -2037,6 +2061,7 @@ function pctAdvMain(){
     if (t.moonMode) { state.moonMode = ['full', 'new', 'wax', 'wane'].indexOf(t.moonMode) >= 0 ? t.moonMode : ''; if (state.moonMode) restored.push('月相强制' + state.moonMode); }
     if (restored.length) { ensureBackup(); installGuard(); updateRandomHook(); log('已恢复上次开关:' + restored.join('、')); }
   })();
+  markModeBtns(); // v1.0.60:恢复后(或无存量设置走默认档)模式按钮高亮跟随当前档
 
   // 资源
   $('btnHatchNow').addEventListener('click', function(){
@@ -2320,7 +2345,7 @@ function pctAdvMain(){
   setInterval(function(){ sendAdvCmd({ kind:'ping' }); }, 5000);
 
   window.__pcTrainer = { show:function(){ root.style.display='block'; }, hide:function(){ root.style.display='none'; }, rescan: doScan };
-  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率可设 1-100%(v1.0.58 取消 30% 硬顶,拉满只适合单机/游客档,云端号拉满必封)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。v1.0.53 起:无敌含免疫异常状态(补丁第十三处掐 STATUS.inflict 施加点,开无敌即免疫麻痹/烧伤/中毒/睡眠/冰冻/混乱,状态行看「状态免疫补丁:已打上」)。v1.0.54 起:资源页道具列表补齐 6 种宝可方块(辣/酸/干/苦/甜口味方块 + 彩虹方块,添加走现成道具路径)。v1.0.55 起:资源页道具列表下方加「全部方块一键添加」(6 种方块按添加数量各加一份、合并成一次落盘,任一种超 9999 先逐种弹确认)。v1.0.57 起:设置页加「清除面板数据」(只删面板自己的开关状态/自动备份/残留标记,不可恢复,不碰游戏存档与登录)。v1.0.58 起:资源页加「一键至尊宝石」(9 种至尊阶,原蛋白石)与「一键超级石/异色超级石」(42 种补齐,已有的不动);闪率与蛋闪率放开到 100%(单机向,云端号别拉满)。v1.0.59 起:卡洛斯图鉴纳入(物种 1-721、卡洛斯 650-721)——指定遇怪可填卡洛斯编号、一键全图鉴解锁到 721、改回实际与体检口径含卡洛斯。');
+  log('便签 v' + VERSION + ' 已启动(守卫模式)。捕获、野外闪率、孵蛋缩短都走游戏脚本加载前补丁(按代码结构匹配不认名字,状态行看三项「已打上」)。资源页:全部蛋立即孵化 + 新蛋孵化缩短(默认 5 分钟,原版 240 分钟) + 蛋闪率独立开关(默认 30%,与野外闪率分开;调高后旧蛋补掷)。进阶页:升阶+刷口味走游戏原生接口(状态行看「模块补丁:已打上」)。v1.0.46 起:战斗经验倍率 ×8/×10/×20(掐主战斗引擎 gainXp 发放点,升级走游戏原生流程);v1.0.47 起:经验倍率行末恢复「直升100」按钮(只升出战队伍,快速通道写回刷新,与倍率互不影响);闪率/蛋闪率可设 1-100%(v1.0.58 取消 30% 硬顶,拉满只适合单机/游客档,云端号拉满必封)。金币、道具标了上限,超经验线会先弹确认。v1.0.38 起:图鉴页多了「训练家卡数字改回实际」「图鉴改回实际」两个按钮,把一键解锁造出来的数字清回真实收藏口径。v1.0.49 起:战斗页「指定遇怪」(填图鉴编号,下一场普通野外遇敌出指定物种,一次性、漫游/活动不消费);设置页「存档体检」(只读审计 12 项本地风险标记,服务器侧四项明示查不到)。v1.0.51 起:资源页「蛋闪预知」(只读,提前算出每颗蛋服务器会掷出的闪否,只孵天生闪的蛋出身才完整可交换)。v1.0.52 起:资源页「属性宝石」(18 种属性×4 阶全 72 种,存 under.gems、游戏无硬上限,单加与全部一键添加)。v1.0.53 起:无敌含免疫异常状态(补丁第十三处掐 STATUS.inflict 施加点,开无敌即免疫麻痹/烧伤/中毒/睡眠/冰冻/混乱,状态行看「状态免疫补丁:已打上」)。v1.0.54 起:资源页道具列表补齐 6 种宝可方块(辣/酸/干/苦/甜口味方块 + 彩虹方块,添加走现成道具路径)。v1.0.55 起:资源页道具列表下方加「全部方块一键添加」(6 种方块按添加数量各加一份、合并成一次落盘,任一种超 9999 先逐种弹确认)。v1.0.57 起:设置页加「清除面板数据」(只删面板自己的开关状态/自动备份/残留标记,不可恢复,不碰游戏存档与登录)。v1.0.58 起:资源页加「一键至尊宝石」(9 种至尊阶,原蛋白石)与「一键超级石/异色超级石」(42 种补齐,已有的不动);闪率与蛋闪率放开到 100%(单机向,云端号别拉满)。v1.0.59 起:卡洛斯图鉴纳入(物种 1-721、卡洛斯 650-721)——指定遇怪可填卡洛斯编号、一键全图鉴解锁到 721、改回实际与体检口径含卡洛斯。v1.0.60 起:战斗加速/经验倍率/时段/天气/季节/月相六组模式按钮加选中态高亮,当前档按钮变蓝,刷新恢复后高亮跟随。');
   log(hookStatusText());
   setInterval(function(){ var s=$('hookStat'); if (s) s.textContent = hookStatusText(); var fa = document.documentElement.getAttribute('data-pct-forced'); if (fa && fa !== lastForcedAttr) { lastForcedAttr = fa; var fid = fa.split('@')[0]; if (forcePending && String(forcePending.id) === fid) { forcePending = null; log('指定遇怪已生效:#' + fid + ' 已指定到刚才那场野外遇敌,指定自动解除'); } } }, 2000);
   doScan();
